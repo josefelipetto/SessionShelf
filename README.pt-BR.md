@@ -6,7 +6,9 @@ O SessionShelf reúne as sessões do Claude Code e do Codex, tanto dos aplicativ
 
 [Instalar no Mac](#instalar-no-mac) · [Primeiro teste](#primeiro-teste) · [Relatar um problema](https://github.com/josefelipetto/SessionShelf/issues/new) · [English](README.md)
 
-![Painel com quatro sessões fictícias. Uma aguarda resposta, outra está pronta para revisão, uma está processando e outra está em pausa.](docs/expanded.png)
+[![Codex e Claude Code trabalham em paralelo. A revisão de uma PR fica pendente até você clicar em Resolver.](docs/session-shelf-pt.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4)
+
+*Sessões fictícias* · [Ver demonstração (15 s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4) · [Captura de tela](docs/expanded.png)
 
 ## Leia agora, resolva depois
 

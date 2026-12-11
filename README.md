@@ -6,7 +6,9 @@ SessionShelf brings your Claude Code and Codex sessions from desktop apps and te
 
 [Install](#install) · [Try it in two minutes](#try-it-in-two-minutes) · [Report a problem](https://github.com/josefelipetto/SessionShelf/issues/new) · [Português](README.pt-BR.md)
 
-<img src="docs/expanded-en.png" width="748" alt="An urgent Claude Code question about rate limits, a Codex review and two running tasks. The selected card shows the last message and available actions.">
+[![Codex and Claude Code run side by side. A pull request review stays pending until you click Resolve.](docs/session-shelf.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4)
+
+*Fictional sessions* · [Watch the demo (15s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4) · [Screenshot](docs/expanded-en.png)
 
 ## Read now, follow up later
 
