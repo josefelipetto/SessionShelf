@@ -104,4 +104,59 @@ func testCodexReader() throws {
         """)
     let later = try read()
     try check(later[cli]?.revision != after[cli]?.revision, "Nova resposta idêntica deve reabrir a revisão")
+
+    // A completed turn wins over older in-progress records, even after a clock change.
+    try write(history, """
+        INSERT INTO thread_turns VALUES ('\(cli)','stale',0,'inProgress',1700000900,NULL,NULL,NULL);
+        INSERT INTO thread_turns VALUES ('\(desktop)','d',8,'inProgress',1700000400,NULL,NULL,NULL);
+        """)
+    let active = try read()
+    try check(active[desktop]?.status == .running && active[desktop]?.message == "" &&
+              active[cli]?.status == .review, "Usar somente o turno mais recente, sem misturar mensagens antigas")
+    try write(history, """
+        INSERT INTO thread_items VALUES ('\(desktop)','d',20,'agentMessage','done','{"phase":"final_answer","text":"Final"}',1700000410000);
+        """)
+    let streaming = try read()
+    try check(streaming[desktop]?.status == .running, "Mensagem final ainda não encerra turno em andamento")
+    try write(history, """
+        UPDATE thread_turns SET status='completed', completed_at=1700000420, final_agent_item_id='done'
+        WHERE thread_id='\(desktop)' AND turn_id='d';
+        """)
+    let complete = try read()
+    try check(complete[desktop]?.status == .review && complete[desktop]?.message == "Final",
+              "Fim do processamento do Codex Desktop")
+    func appendAndRead(_ entry: String) throws -> Session? {
+        log += "\n" + entry
+        try log.write(to: file, atomically: true, encoding: .utf8)
+        return try read()[legacy]
+    }
+    let auxiliary = try appendAndRead("""
+        {"timestamp":"2023-11-14T22:20:00Z","type":"response_item","payload":{"type":"function_call","name":"cleanup"}}
+        """)
+    try check(auxiliary == after[legacy], "Atividade posterior ao fim não reativa a CLI")
+    let newTurn = try appendAndRead("""
+        {"timestamp":"2023-11-14T22:21:00Z","type":"event_msg","payload":{"type":"task_started","turn_id":"next"}}
+        {"timestamp":"2023-11-14T22:21:01Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"l","last_agent_message":"Anterior"}}
+        """)
+    try check(newTurn?.status == .running && newTurn?.message == "", "Ignorar fim atrasado de outro turno")
+    let request = try appendAndRead("""
+        {"timestamp":"2023-11-14T22:22:00Z","type":"event_msg","payload":{"type":"request_user_input","call_id":"req","questions":[{"question":"Continuar?"}]}}
+        {"timestamp":"2023-11-14T22:22:01Z","type":"response_item","payload":{"type":"reasoning"}}
+        """)
+    try check(request?.status == .waiting && request?.message == "Continuar?", "Preservar pedido pendente")
+    let resumed = try appendAndRead("""
+        {"timestamp":"2023-11-14T22:23:00Z","type":"response_item","payload":{"type":"function_call_output","call_id":"req"}}
+        {"timestamp":"2023-11-14T22:23:01Z","type":"event_msg","payload":{"type":"agent_message","phase":"final_answer","message":"Feito"}}
+        """)
+    try check(resumed?.status == .running, "Cliente continua processando até task_complete")
+    let finished = try appendAndRead("""
+        {"timestamp":"2023-11-14T22:23:02Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"next"}}
+        """)
+    try check(finished?.status == .review && finished?.message == "Feito", "CLI encerrou o turno")
+    let aborted = try appendAndRead("""
+        {"timestamp":"2023-11-14T22:25:00Z","type":"event_msg","payload":{"type":"task_started"}}
+        {"timestamp":"2023-11-14T22:26:00Z","type":"event_msg","payload":{"type":"turn_aborted","turn_id":"end"}}
+        {"timestamp":"2023-11-14T22:27:00Z","type":"response_item","payload":{"type":"reasoning"}}
+        """)
+    try check(aborted?.status == .idle, "Interrupção da CLI encerra o processamento")
 }

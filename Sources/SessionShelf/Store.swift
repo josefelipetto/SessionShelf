@@ -39,6 +39,14 @@ final class Scanner: @unchecked Sendable {
 final class Store: ObservableObject {
     @Published private(set) var rows: [Row] = []
     @Published private(set) var globalPending: [Row] = []
+    @Published private(set) var processingCount = 0
+    @Published private(set) var processingOnly = false
+    @Published var sort: ShelfSort = .priority {
+        didSet {
+            if !demo { defaults.set(sort.rawValue, forKey: "sort") }
+            selectFirst()
+        }
+    }
     @Published var selectedID: String?
     @Published var expanded = false
     @Published var pinned = false
@@ -46,17 +54,24 @@ final class Store: ObservableObject {
     @Published var loading = true
     @Published var notice: String?
     @Published var errors: [Provider] = []
-    @Published var area: Area? { didSet { selectFirst() } }
+    @Published var area: Area? { didSet { processingOnly = false; selectFirst() } }
     @Published var showResolved = false { didSet { selectFirst() } }
     @Published var privacy = false { didSet { if !demo { defaults.set(privacy, forKey: "privacy") } } }
     @Published var hours = 24 { didSet { if !demo { defaults.set(hours, forKey: "hours"); refresh() } } }
     @Published var showResume = false
+    @Published private(set) var localeID = "en"
+    @Published var language: AppLanguage = .system {
+        didSet {
+            if !demo { defaults.set(language.rawValue, forKey: "language") }
+            refreshLanguage()
+        }
+    }
 
     let pageSize = 4
     private let defaults = UserDefaults.standard
     private var state = QueueState()
     private var items = [Session]()
-    private let scanner = Scanner()
+    private var scanner = Scanner()
     private var polling = false
     private var timer: Timer?
     private let worker = DispatchQueue(label: "SessionShelf.scan", qos: .utility)
@@ -69,6 +84,8 @@ final class Store: ObservableObject {
     var layoutChanged: () -> Void = {}
     var updateBadge: () -> Void = {}
     var menu: () -> Void = {}
+    var editTags: (Row) -> Void = { _ in }
+    var languageChanged: () -> Void = {}
 
     var selection: Row? { rows.first { $0.id == selectedID } ?? rows.first }
     var pending: Int { rows.filter { $0.stage.pending }.count }
@@ -80,12 +97,22 @@ final class Store: ObservableObject {
 
     init(demo: Bool = false) {
         self.demo = demo
+        language = demo ? .pt : AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
+        Localization.language = language
+        localeID = language.resolved().rawValue
         if demo {
             items = Demo.sessions
+            state.apply(.priority(.urgent), to: items[0])
+            state.apply(.tags(["QA"]), to: items[0])
+            state.apply(.priority(.high), to: items[1])
+            state.apply(.tags(["PR", "API"]), to: items[1])
+            state.apply(.tags(["Vídeo"]), to: items[2])
+            state.apply(.priority(.low), to: items[3])
             expanded = true
             loading = false
             rebuild()
         } else {
+            sort = ShelfSort(rawValue: defaults.string(forKey: "sort") ?? "") ?? .priority
             privacy = defaults.bool(forKey: "privacy")
             let h = defaults.integer(forKey: "hours")
             hours = [8, 24, 72, 168].contains(h) ? h : 24
@@ -94,13 +121,25 @@ final class Store: ObservableObject {
         }
     }
 
+    func refreshLanguage() {
+        Localization.language = language
+        localeID = language.resolved().rawValue
+        notice = nil
+        languageChanged()
+        // Discard localized fallback messages cached by the readers.
+        if !demo {
+            scanner = Scanner()
+            refresh()
+        }
+    }
+
     func start() {
         guard !demo else { return }
         refresh()
-        let timer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
-        timer.tolerance = 1
+        timer.tolerance = 0.3
         self.timer = timer
     }
 
@@ -114,7 +153,7 @@ final class Store: ObservableObject {
                 guard let self else { return }
                 self.polling = false
                 if self.loading { self.loading = false }
-                if self.hours != hours || self.state != snapshot { self.refresh(); return }
+                if self.hours != hours || self.state != snapshot || self.scanner !== scanner { self.refresh(); return }
                 if self.errors != scan.errors { self.errors = scan.errors }
                 if self.items != scan.sessions {
                     self.items = scan.sessions
@@ -127,7 +166,11 @@ final class Store: ObservableObject {
     private func rebuild() {
         let allPending = state.rows(items).filter { $0.stage.pending }
         if globalPending != allPending { globalPending = allPending }
-        let visible = state.rows(items, group: area, showResolved: showResolved)
+        let scoped = state.rows(items, group: area, showResolved: showResolved, sort: sort)
+        let running = scoped.filter { $0.stage == .running }
+        if processingCount != running.count { processingCount = running.count }
+        if processingOnly && running.isEmpty { processingOnly = false }
+        let visible = processingOnly ? running : scoped
         if rows != visible { rows = visible }
         if !visible.contains(where: { $0.id == selectedID }) || !expanded {
             selectedID = visible.first?.id
@@ -140,6 +183,12 @@ final class Store: ObservableObject {
         selectedID = nil
         showResume = false
         rebuild()
+    }
+
+    func toggleProcessing() {
+        guard processingCount > 0 else { return }
+        processingOnly.toggle()
+        selectFirst()
     }
 
     func loadPreview(_ examples: [Session]) {
@@ -164,11 +213,12 @@ final class Store: ObservableObject {
         var next = state
         next.apply(action, to: row.session)
         if !demo {
-            guard maySave else { flash("Não foi possível ler as decisões locais. Arquivo preservado."); return }
+            guard maySave else { flash(L("Não foi possível ler as decisões locais. Arquivo preservado.")); return }
             do { try next.save(stateURL) }
-            catch { flash("Erro ao salvar a decisão neste Mac."); return }
+            catch { flash(L("Erro ao salvar a decisão neste Mac.")); return }
         }
         state = next
+        if case .priority = action { selectedID = row.id }
         rebuild()
     }
 
@@ -180,7 +230,11 @@ final class Store: ObservableObject {
     func setExpanded(_ enabled: Bool) {
         guard expanded != enabled else { return }
         expanded = enabled
-        if !enabled { showResume = false; selectedID = rows.first?.id }
+        if !enabled {
+            if processingOnly { toggleProcessing() }
+            showResume = false
+            selectedID = rows.first?.id
+        }
         layoutChanged()
     }
 
@@ -216,7 +270,7 @@ final class Store: ObservableObject {
                         self.select(row)
                         self.showResume = true
                         self.setExpanded(true)
-                        self.flash("Não localizei a aba exata. Você pode copiar o comando de retomada.")
+                        self.flash(L("Não localizei a aba exata. Você pode copiar o comando de retomada."))
                     }
                 }
             }
@@ -225,18 +279,18 @@ final class Store: ObservableObject {
             NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) { [weak self] _, error in
                 DispatchQueue.main.async {
                     guard self?.openRequest == token else { return }
-                    if error != nil { self?.flash("Não foi possível abrir a conversa.") }
+                    if error != nil { self?.flash(L("Não foi possível abrir a conversa.")) }
                     else if self?.pinned == false { self?.setExpanded(false) }
                 }
             }
-        } else { flash("O aplicativo ou o link desta conversa não está disponível.") }
+        } else { flash(L("O aplicativo ou o link desta conversa não está disponível.")) }
     }
 
     func copy(_ row: Row) {
         guard let command = row.session.resumeCommand else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(command, forType: .string)
-        flash("Comando copiado. Use na pasta do projeto.")
+        flash(L("Comando copiado. Use na pasta do projeto."))
     }
 
     private static func focus(_ script: String) -> Bool {

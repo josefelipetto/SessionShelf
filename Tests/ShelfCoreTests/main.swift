@@ -10,6 +10,7 @@ func check(_ condition: Bool, _ message: String) throws {
 }
 
 do {
+    try testLocalization()
     try testShelf()
     try testTitles()
     try testClaudeReader()

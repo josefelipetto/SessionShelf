@@ -4,6 +4,9 @@ import SwiftUI
 
 @MainActor
 func diagnose() -> Int32 {
+    let selected = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .system
+    Localization.language = selected
+    print("Idioma · \(selected.rawValue) → \(selected.resolved().rawValue) · \(Stage.running.label)")
     let scanner = Scanner()
     var issues = 0
     for _ in 0..<2 {
@@ -52,6 +55,25 @@ func renderDemo(to folder: URL) throws {
     store.setExpanded(false)
     try snapshot("compact")
     store.setExpanded(true)
+    precondition(store.processingCount == 1 && store.rows[0].priority == .urgent)
+    let tagged = store.rows[1]
+    store.select(tagged)
+    for language in [AppLanguage.en, .es, .pt] {
+        store.language = language
+        precondition(store.localeID == language.rawValue && store.selection?.tags == ["PR", "API"])
+        precondition(Stage.running.label == [.en: "Running", .es: "En curso", .pt: "Processando"][language])
+        try snapshot("labels-" + language.rawValue)
+    }
+    store.toggleProcessing()
+    precondition(store.rows.count == 1 && store.rows[0].stage == .running)
+    try snapshot("processing")
+    store.setExpanded(false)
+    precondition(!store.processingOnly && store.pending == 2)
+    store.setExpanded(true)
+    store.sort = .tag
+    precondition(store.rows.first?.id == tagged.id)
+    store.sort = .priority
+    precondition(store.rows.first?.priority == .urgent)
     store.area = .work
     store.privacy = true
     try snapshot("private")
@@ -83,4 +105,16 @@ func renderDemo(to folder: URL) throws {
     try snapshot("many")
     store.setExpanded(false)
     try snapshot("many-compact")
+    let active = Demo.sessions[2]
+    store.loadPreview(busy + [active])
+    precondition(store.processingCount == 1 && store.pending == 16 && store.pages == 5)
+    try snapshot("processing-compact")
+    store.setExpanded(true)
+    store.apply(.priority(.urgent), to: store.rows.last!)
+    store.apply(.tags(["Uma etiqueta de teste muito longa", "um", "dois"]), to: store.rows.first!)
+    precondition(store.rows.first?.session == active)
+    for language in [AppLanguage.en, .es, .pt] {
+        store.language = language
+        try snapshot("busy-" + language.rawValue)
+    }
 }

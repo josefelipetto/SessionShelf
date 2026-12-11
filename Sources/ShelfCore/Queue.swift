@@ -3,6 +3,7 @@ import CryptoKit
 
 public enum Group: String, Codable, CaseIterable, Sendable {
     case work = "Trabalho", personal = "Pessoal", other = "Sem grupo"
+    public var label: String { L(rawValue) }
 
     public static func infer(from path: String) -> Self {
         let parts = Set(path.lowercased().split(separator: "/").map(String.init))
@@ -21,19 +22,67 @@ public enum Stage: Int, Comparable, CaseIterable, Sendable {
     public var pending: Bool { self <= .review }
     public var label: String {
         switch self {
-        case .waiting: return "Responder"
-        case .failed: return "Falhou"
-        case .mine: return "Comigo"
-        case .review: return "Revisar"
-        case .running: return "Em curso"
-        case .idle: return "Em pausa"
-        case .resolved: return "Resolvida"
+        case .waiting: return L("Responder")
+        case .failed: return L("Falhou")
+        case .mine: return L("Comigo")
+        case .review: return L("Revisar")
+        case .running: return L("Processando")
+        case .idle: return L("Em pausa")
+        case .resolved: return L("Resolvida")
         }
+    }
+}
+
+public enum Priority: Int, Codable, CaseIterable, Sendable {
+    case urgent = 0, high = 1, normal = 2, low = 3
+
+    public var label: String {
+        switch self {
+        case .urgent: return L("Urgente")
+        case .high: return L("Alta")
+        case .normal: return L("Normal")
+        case .low: return L("Baixa")
+        }
+    }
+}
+
+public enum ShelfSort: String, CaseIterable, Sendable {
+    case priority, tag, status, recent
+
+    public var label: String {
+        switch self {
+        case .priority: return L("Prioridade")
+        case .tag: return L("Etiqueta")
+        case .status: return L("Status")
+        case .recent: return L("Mais recentes")
+        }
+    }
+
+    func precedes(_ a: Row, _ b: Row) -> Bool {
+        // Opening history shouldn't put completed, urgent items back on top.
+        if (a.stage == .resolved) != (b.stage == .resolved) { return b.stage == .resolved }
+        if self == .tag {
+            switch (a.tags.first, b.tags.first) {
+            case (let left?, let right?):
+                let order = left.localizedStandardCompare(right)
+                if order != .orderedSame { return order == .orderedAscending }
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil): break
+            }
+        }
+        if (self == .priority || self == .tag) && a.priority != b.priority { return a.priority.rawValue < b.priority.rawValue }
+        if self != .recent && a.stage != b.stage { return a.stage < b.stage }
+        if a.session.updatedAt != b.session.updatedAt { return a.session.updatedAt > b.session.updatedAt }
+        return a.id < b.id
     }
 }
 
 public struct ShelfRecord: Codable, Equatable, Sendable {
     public var group: Group?
+    // Absent in v0.1, and omitted when resetting a session to the defaults.
+    public var priority: Priority?
+    public var tags: [String]?
     public var mine = false
     public var resolution: String?
     public init() {}
@@ -74,7 +123,19 @@ public struct QueueState: Codable, Equatable, Sendable {
         })
     }
 
-    public enum Action { case resolve, reopen, take, release, assign(Group?) }
+    public enum Action {
+        case resolve, reopen, take, release, assign(Group?), priority(Priority), tags([String])
+    }
+
+    private static func cleanTags(_ input: [String]) -> [String]? {
+        var unique = Set<String>()
+        let tags = input.flatMap { $0.split(separator: ",") }.compactMap { value -> String? in
+            let tag = value.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            guard !tag.isEmpty, unique.insert(tag.lowercased()).inserted else { return nil }
+            return tag
+        }
+        return tags.isEmpty ? nil : tags
+    }
     public mutating func apply(_ action: Action, to session: Session) {
         var record = records[session.id] ?? ShelfRecord()
         switch action {
@@ -88,11 +149,14 @@ public struct QueueState: Codable, Equatable, Sendable {
             record.mine = true
         case .release: record.mine = false
         case let .assign(group): record.group = group
+        case let .priority(value): record.priority = value == .normal ? nil : value
+        case let .tags(labels): record.tags = Self.cleanTags(labels)
         }
         records[session.id] = record == ShelfRecord() ? nil : record
     }
 
-    public func rows(_ sessions: [Session], group: Group? = nil, showResolved: Bool = false) -> [Row] {
+    public func rows(_ sessions: [Session], group: Group? = nil, showResolved: Bool = false,
+                     sort: ShelfSort = .priority) -> [Row] {
         var seen = Set<String>()
         return sessions.sorted { $0.updatedAt > $1.updatedAt }.compactMap { item -> Row? in
             guard seen.insert(item.id).inserted else { return nil }
@@ -100,12 +164,10 @@ public struct QueueState: Codable, Equatable, Sendable {
             guard group == nil || group == area else { return nil }
             let stage = self.stage(item)
             if !showResolved && stage == .resolved { return nil }
-            return Row(session: item, stage: stage, group: area, mine: records[item.id]?.mine == true)
-        }.sorted {
-            if $0.stage != $1.stage { return $0.stage < $1.stage }
-            if $0.session.updatedAt != $1.session.updatedAt { return $0.session.updatedAt > $1.session.updatedAt }
-            return $0.id < $1.id
-        }
+            let record = records[item.id]
+            return Row(session: item, stage: stage, group: area, mine: record?.mine == true,
+                       priority: record?.priority ?? .normal, tags: record?.tags ?? [])
+        }.sorted(by: sort.precedes)
     }
 
     public static func load(_ url: URL) throws -> Self {
@@ -127,5 +189,7 @@ public struct Row: Identifiable, Equatable, Sendable {
     public let stage: Stage
     public let group: Group
     public let mine: Bool
+    public let priority: Priority
+    public let tags: [String]
     public var id: String { session.id }
 }

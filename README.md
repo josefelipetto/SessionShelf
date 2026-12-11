@@ -6,6 +6,14 @@ Uma faixa no topo do Mac para acompanhar o que o Claude Code e o Codex estão fa
 
 A faixa ocupa 36 pontos quando recolhida. Passe o mouse para ler a última mensagem, clique em um cartão para ir à sessão e use o alfinete para manter o painel aberto. A fila é local e funciona sem conta adicional.
 
+![Faixa compacta com o total de pendências e as sessões em processamento](docs/compact.png)
+
+## Idioma e monitor
+
+Em **⋯ → Idioma**, escolha **Seguir o sistema**, **Português**, **English** ou **Español**. Em inglês o menu se chama **Language**. A troca é imediata e a escolha fica salva. Na seleção automática, o app usa o primeiro idioma compatível da lista do macOS e recorre ao inglês se a lista não tiver nenhum dos três.
+
+Títulos, mensagens e etiquetas escritas por você mantêm o idioma original. A opção **Tela** permite escolher o monitor quando há mais de um. A faixa permanece centralizada no alto do monitor. O alfinete mantém os cartões visíveis.
+
 ## Onde funciona
 
 | Origem | Identificação | Ao clicar |
@@ -39,7 +47,15 @@ O instalador gera o ícone, assina localmente o pacote e abre `~/Applications/Se
 - **Revisar** significa que o agente terminou uma resposta. Abrir a conversa não elimina a pendência. Na primeira execução, respostas anteriores no período selecionado também entram na fila.
 - **Comigo** mantém a sessão na fila além do período selecionado enquanto estiver disponível na origem. Uma pergunta ou execução em andamento preserva seu indicador próprio e mostra um marcador.
 - **Resolver** encerra a pendência local da resposta atual. Um novo resultado reaparece. Em **Mostrar resolvidas**, clique em **Reabrir** para desfazer.
-- **Em curso** e **Em pausa** não contam como decisões pendentes.
+- **Processando** e **Em pausa** não contam como decisões pendentes. O contador verde mostra quantos agentes estão trabalhando no grupo selecionado, mesmo nas páginas seguintes. Clique nele para ver só essas sessões. O filtro sai ao recolher o painel ou quando a última execução acaba.
+
+### Prioridades e etiquetas
+
+Selecione o cartão com o mouse e abra a bandeira para escolher **Urgente**, **Alta**, **Normal** ou **Baixa**. A prioridade inicial é Normal. O menu do botão direito também oferece essas opções. A prioridade permanece na sessão durante novos turnos.
+
+Em **Etiquetas**, digite nomes separados por vírgulas, por exemplo *PR, Backend*. Para removê-los, salve o campo vazio. O modo privado oculta as etiquetas e desativa a edição delas.
+
+O botão **↑↓** ordena por prioridade, primeira etiqueta em ordem alfabética, status ou atividade mais recente. A escolha fica salva. Por padrão, prioridades mais altas vêm antes e o desempate usa o estado da sessão e a atividade recente. Ao incluir as resolvidas, elas ficam no fim.
 
 O indicador da barra de menus conta as pendências de todos os grupos. Um clique fixa ou recolhe o painel. O botão direito abre opções de monitor, privacidade, período de 8 horas a 7 dias e saída. O olho oculta títulos, pastas e mensagens. A prévia mostra até duas linhas da última mensagem disponível.
 
@@ -55,11 +71,11 @@ A navegação exata em tmux, cmux, terminais integrados a IDEs, SSH ou sessões 
 
 ## Dados e limites
 
-Os leitores consultam os registros locais a cada quatro segundos, em uma fila separada da interface. O acesso ao SQLite é somente leitura. O app não tem telemetria, cliente de rede, hooks instalados ou serviço externo de resumo.
+Os leitores consultam os registros locais a cada dois segundos, em uma fila separada da interface. O acesso ao SQLite é somente leitura. O app não tem telemetria, cliente de rede, hooks instalados ou serviço externo de resumo.
 
 - Codex usa os bancos locais em `~/.codex/` e, para históricos antigos, os últimos 512 KiB do arquivo de sessão.
 - Claude usa os registros de `~/Library/Application Support/Claude/claude-code-sessions`, os processos em `~/.claude/sessions` e os últimos 256 KiB das transcrições principais em `~/.claude/projects`.
-- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda apenas identificadores, grupos, marcações e um hash de revisão. Preferências como monitor e privacidade ficam em UserDefaults. Conversas e caminhos de projeto não são copiados para o arquivo de decisões.
+- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda identificadores, grupos, prioridades, etiquetas, marcações e um hash de revisão. As etiquetas ficam em texto simples neste Mac. Preferências de idioma, ordenação, monitor e privacidade ficam em UserDefaults. Conversas e caminhos de projeto não são copiados para o arquivo de decisões.
 
 Esses formatos internos podem mudar. O estado é inferido a partir dos registros disponíveis. Uma aprovação que existe apenas na memória do cliente pode não aparecer. Uma pergunta em texto comum pode aparecer como revisão. A fila não representa o histórico inteiro de chats comuns do Claude ou do ChatGPT, tarefas exclusivamente remotas ou diretórios de configuração personalizados.
 

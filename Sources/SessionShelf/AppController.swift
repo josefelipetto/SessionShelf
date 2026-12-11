@@ -24,15 +24,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "rectangle.stack.fill", accessibilityDescription: "SessionShelf")
+        item.button?.image = NSImage(systemSymbolName: "rectangle.stack.fill", accessibilityDescription: L("SessionShelf"))
         item.button?.imagePosition = .imageLeading
         item.button?.target = self
         item.button?.action = #selector(statusClick)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        item.button?.toolTip = "SessionShelf · Clique para fixar ou recolher. Botão direito para opções."
+        store.languageChanged = { [weak self] in self?.updateStatusText() }
+        updateStatusText()
         panel = ShelfPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                            backing: .buffered, defer: false)
-        panel.title = "SessionShelf"
+        panel.title = L("SessionShelf")
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -50,8 +51,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.layoutChanged = { [weak self] in self?.placePanel() }
         store.updateBadge = { [weak self] in self?.badge() }
         store.menu = { [weak self] in self?.showOptions(fromShelf: true) }
+        store.editTags = { [weak self] row in
+            DispatchQueue.main.async { self?.editTags(row) }
+        }
         for (action, name) in [
             (#selector(placePanel), NSApplication.didChangeScreenParametersNotification),
+            (#selector(systemLocaleChanged), NSLocale.currentLocaleDidChangeNotification),
             (#selector(menuBegan), NSMenu.didBeginTrackingNotification),
             (#selector(menuEnded), NSMenu.didEndTrackingNotification)
         ] { NotificationCenter.default.addObserver(self, selector: action, name: name, object: nil) }
@@ -59,6 +64,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                           name: NSWorkspace.didWakeNotification, object: nil)
         placePanel()
         store.start()
+    }
+
+    private func updateStatusText() {
+        let help = L("SessionShelf · Clique para fixar ou recolher. Botão direito para opções.")
+        item.button?.toolTip = help
+        item.button?.setAccessibilityHelp(help)
+    }
+
+    @objc private func systemLocaleChanged() {
+        if store.language == .system { store.refreshLanguage() }
     }
 
     @objc private func wake() { store.refresh(); placePanel() }
@@ -79,7 +94,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func badge() {
         let n = store.globalPending.count
         item.button?.title = n > 0 ? " \(n)" : ""
-        item.button?.contentTintColor = store.globalPending.first.map { NSColor($0.stage.color) }
+        item.button?.contentTintColor = store.globalPending.first.map {
+            NSColor($0.priority == .urgent ? Priority.urgent.tint : $0.stage.color)
+        }
+    }
+
+    private func editTags(_ row: Row) {
+        guard !store.privacy else { return }
+        handlingMenu = true
+        hoverJob?.cancel()
+        if let tags = TagEditor.edit(row.tags) {
+            store.apply(.tags(tags), to: row)
+        }
+        handlingMenu = false
+        if !inside() { hover(false) }
     }
 
     private func displayNumber(_ screen: NSScreen) -> UInt32 {
@@ -134,28 +162,29 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = check ? .on : .off
             menu.addItem(item)
         }
-        menu.addItem(.sectionHeader(title: "SessionShelf"))
-        option(store.hidden ? "Mostrar faixa" : "Ocultar faixa", "hidden")
-        option("Manter painel aberto", "pin", check: store.pinned)
-        option("Modo privado", "privacy", check: store.privacy)
-        option("Mostrar resolvidas", "resolved", check: store.showResolved)
-        option("Atualizar agora", "refresh")
+        menu.addItem(.sectionHeader(title: L("SessionShelf")))
+        option(store.hidden ? L("Mostrar faixa") : L("Ocultar faixa"), "hidden")
+        option(L("Manter painel aberto"), "pin", check: store.pinned)
+        option(L("Modo privado"), "privacy", check: store.privacy)
+        option(L("Mostrar resolvidas"), "resolved", check: store.showResolved)
+        menu.addItem(languageMenuItem())
+        option(L("Atualizar agora"), "refresh")
         menu.addItem(.separator())
-        menu.addItem(.sectionHeader(title: "Atividade recente"))
+        menu.addItem(.sectionHeader(title: L("Atividade recente")))
         for (hours, title) in [(8, "Últimas 8 horas"), (24, "Últimas 24 horas"), (72, "Últimos 3 dias"), (168, "Últimos 7 dias")] {
-            option(title, "hours", check: store.hours == hours, tag: hours)
+            option(L(title), "hours", check: store.hours == hours, tag: hours)
         }
         if NSScreen.screens.count > 1 || screenID != 0 {
             menu.addItem(.separator())
-            menu.addItem(.sectionHeader(title: "Tela"))
-            option("Principal", "display", check: screenID == 0)
+            menu.addItem(.sectionHeader(title: L("Tela")))
+            option(L("Principal"), "display", check: screenID == 0)
             for screen in NSScreen.screens {
                 let id = displayNumber(screen)
                 option(screen.localizedName, "display", check: id == screenID, tag: Int(id))
             }
         }
         menu.addItem(.separator())
-        option("Sair do SessionShelf", "quit")
+        option(L("Sair do SessionShelf"), "quit")
         handlingMenu = true
         hoverJob?.cancel()
         if fromShelf {
@@ -165,6 +194,27 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         handlingMenu = false
         if !inside() { hover(false) }
+    }
+
+    private func languageMenuItem() -> NSMenuItem {
+        let title = L("Idioma")
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: "globe", accessibilityDescription: title)
+        let languages = NSMenu(title: title)
+        for language in AppLanguage.allCases {
+            let choice = NSMenuItem(title: language.displayName, action: #selector(chooseLanguage(_:)), keyEquivalent: "")
+            choice.target = self
+            choice.representedObject = language
+            choice.state = store.language == language ? .on : .off
+            languages.addItem(choice)
+        }
+        item.submenu = languages
+        return item
+    }
+
+    @objc private func chooseLanguage(_ item: NSMenuItem) {
+        guard let language = item.representedObject as? AppLanguage else { return }
+        store.language = language
     }
 
     @objc private func choose(_ item: NSMenuItem) {

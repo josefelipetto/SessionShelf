@@ -66,13 +66,44 @@ func testClaudeReader() throws {
     rows = try snapshot()
     try check(rows.first?.revision == original.revision && rows.first?.updatedAt == original.updatedAt,
               "Claude • foco não reabre uma resposta resolvida")
+    let progress: Object = ["type": "assistant", "uuid": "progress", "timestamp": ms + 400,
+                            "message": ["stop_reason": "tool_use", "content": [["type": "text", "text": "Verificando"]]]]
+    process["statusUpdatedAt"] = ms + 200
+    try store(process, live)
+    try transcript([answer, progress], log)
+    rows = try snapshot()
+    try check(rows.first?.status == .running && rows.first?.message == "Verificando",
+              "Claude • texto intermediário antes da ferramenta continua em processamento")
+    let thinking: Object = ["type": "assistant", "uuid": "thinking", "timestamp": ms + 500,
+                            "message": ["stop_reason": "tool_use", "content": [["type": "thinking", "thinking": "Privado"]]]]
+    try transcript([answer, progress, thinking], log)
+    rows = try snapshot()
+    try check(rows.first?.status == .running && rows.first?.message.contains("Privado") == false,
+              "Claude • pensamento não aparece na prévia nem encerra o turno")
+    try transcript([["type": "system", "subtype": "api_error", "timestamp": ms + 600,
+                     "retryAttempt": 1, "maxRetries": 10, "retryInMs": 2000]], log)
+    rows = try snapshot()
+    try check(rows.first?.status == .running, "Claude • nova tentativa agendada e processo ocupado")
+    try transcript([progress], log)
     process["status"] = "waiting"
     process["waitingFor"] = "permission prompt"
     process["statusUpdatedAt"] = ms + 1000
     try store(process, live)
     rows = try snapshot()
-    try check(rows.first?.status == .waiting && rows.first?.message.contains("aprovação") == true,
+    try check(rows.first?.status == .waiting && rows.first?.message == L("Aguardando aprovação"),
               "Claude • pedido de permissão vivo tem precedência sobre resposta anterior")
+    process["status"] = "busy"
+    process["statusUpdatedAt"] = ms + 1200
+    process["waitingFor"] = nil
+    try store(process, live)
+    rows = try snapshot()
+    try check(rows.first?.status == .running, "Claude • processamento retomado após a aprovação")
+    var finished = answer
+    finished["timestamp"] = ms + 1400
+    try transcript([finished], log)
+    rows = try snapshot()
+    try check(rows.first?.status == .review && rows.first?.message == "Resultado final",
+              "Claude • turnos em processamento passam para revisão após resposta final")
     try fm.removeItem(at: live)
     doc["postTurnSummary"] = ["summarizes_uuid": "answer-1", "status_category": "blocked",
                               "asks_user": true, "needs_action": "Qual escopo?"] as Object
@@ -127,6 +158,17 @@ func testClaudeReader() throws {
                      "message": ["content": [ask]]]], terminalLog)
     rows = try snapshot()
     try check(rows.first?.status == .waiting && rows.first?.message == "Cor?", "Claude • pergunta no terminal")
+    var resumed = cliProcess
+    resumed["statusUpdatedAt"] = ms + 1000
+    try store(resumed, terminal)
+    rows = try snapshot()
+    try check(rows.first?.status == .running && rows.first?.message != "Cor?",
+              "Claude • um busy mais novo descarta a pergunta anterior no terminal")
+    resumed["status"] = "idle"
+    resumed["statusUpdatedAt"] = ms + 2000
+    try store(resumed, terminal)
+    rows = try snapshot()
+    try check(rows.first?.status == .idle, "Claude • terminal em pausa não continua processando")
     try fm.removeItem(at: terminal)
     newAnswer["timestamp"] = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: now))
     newAnswer["entrypoint"] = "cli"

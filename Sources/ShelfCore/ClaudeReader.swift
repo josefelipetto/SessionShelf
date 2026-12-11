@@ -152,12 +152,16 @@ public final class ClaudeReader {
         var revision = event?.uuid ?? doc?.lastAssistantUuid ?? String(updated.timeIntervalSince1970)
         let status: SessionStatus
         if let live, live.isActive && !hasNewerResult {
-            status = live.status == "waiting" || event?.status == .waiting ? .waiting : .running
+            // A resumed process can report busy before the answer to an
+            // AskUserQuestion is appended to the transcript.
+            let pendingQuestion = event?.status == .waiting
+                && (event?.date ?? .distantFuture) >= (live.date ?? .distantPast)
+            status = live.status == "waiting" || pendingQuestion ? .waiting : .running
             updated = max(updated, live.date ?? .distantPast)
             if status == .waiting && event?.status != .waiting {
-                message = live.waitingFor == "permission prompt" ? "Aguardando aprovação" : "Aguardando sua resposta"
+                message = live.waitingFor == "permission prompt" ? L("Aguardando aprovação") : L("Aguardando sua resposta")
                 revision += ":wait:\(live.date?.timeIntervalSince1970 ?? 0)"
-            } else if status == .running && completed {
+            } else if status == .running && (completed || event?.status == .waiting) {
                 message = ""
             }
         } else if event?.status == .failed {
@@ -276,29 +280,37 @@ public final class ClaudeReader {
         switch row["type"] as? String {
         case "assistant":
             if row["isApiErrorMessage"] as? Bool == true || message?["stop_reason"] as? String == "error" {
-                return (.failed, text.isEmpty ? "Erro na resposta do Claude" : text)
+                return (.failed, text.isEmpty ? L("Erro na resposta do Claude") : text)
             }
             for block in blocks where block["type"] as? String == "tool_use" {
                 if block["name"] as? String == "AskUserQuestion" {
                     let input = block["input"] as? Object
                     let question = (input?["questions"] as? [Object])?.first?["question"] as? String
-                    return (.waiting, question ?? "Aguardando sua resposta")
+                    return (.waiting, question ?? L("Aguardando sua resposta"))
                 }
-                if block["name"] as? String == "ExitPlanMode" { return (.waiting, "Aguardando aprovação do plano") }
+                if block["name"] as? String == "ExitPlanMode" { return (.waiting, L("Aguardando aprovação do plano")) }
             }
-            if blocks.contains(where: { $0["type"] as? String == "tool_use" }) { return (.running, text) }
-            if !text.isEmpty {
-                if message?["stop_reason"] is NSNull { return (.running, text) }
-                return (.review, text)
+            // Claude can write text and a tool invocation in separate rows
+            // sharing stop_reason=tool_use. Only the latter contains a tool block.
+            let stop = message?["stop_reason"] as? String
+            if stop == "tool_use" || stop == "pause_turn" || message?["stop_reason"] is NSNull
+                || blocks.contains(where: { $0["type"] as? String == "tool_use" }) {
+                return (.running, text)
             }
+            if !text.isEmpty { return (.review, text) }
         case "user":
-            if text.hasPrefix("[Request interrupted by user") { return (.idle, "Interrompido") }
+            if text.hasPrefix("[Request interrupted by user") { return (.idle, L("Interrompido")) }
             guard row["isMeta"] as? Bool != true else { return nil }
             return (.running, text)
         case "system":
             switch row["subtype"] as? String {
-            case "api_error": return (.failed, "Erro ao consultar o Claude")
-            case "interrupted": return (.idle, "Interrompido")
+            case "api_error":
+                if let delay = row["retryInMs"] as? Double, delay > 0,
+                   let attempt = row["retryAttempt"] as? Int, let limit = row["maxRetries"] as? Int, attempt < limit {
+                    return (.running, L("Aguardando nova tentativa"))
+                }
+                return (.failed, L("Erro ao consultar o Claude"))
+            case "interrupted": return (.idle, L("Interrompido"))
             default: break
             }
         default: break

@@ -85,7 +85,7 @@ public final class CodexReader {
         switch turn[1] {
         case "failed":
             result.status = .failed
-            result.message = Self.json(turn[5])["message"] as? String ?? "Falha no Codex"
+            result.message = Self.json(turn[5])["message"] as? String ?? L("Falha no Codex")
             return result
         case "interrupted", "cancelled", "aborted": return result
         case "inProgress", "in_progress":
@@ -159,6 +159,10 @@ public final class CodexReader {
             guard let bytes = try handle.read(upToCount: limit) else { return nil }
             var result = Snapshot(date: fallback)
             var pendingID: String?
+            var activeID: String?
+            var started = false
+            var finished = false
+            var finalReply: String?
             for line in bytes.split(separator: 10) {
                 guard let event = try? JSONSerialization.jsonObject(with: line) as? Object,
                       let payload = event["payload"] as? Object,
@@ -166,39 +170,54 @@ public final class CodexReader {
                 let timestamp = event["timestamp"] as? String ?? ""
                 let date = (try? Date(timestamp, strategy: .iso8601.time(includingFractionalSeconds: true)))
                     ?? (try? Date(timestamp, strategy: .iso8601)) ?? fallback
-                let turn = payload["turn_id"] as? String ?? result.turn
+                let eventTurn = payload["turn_id"] as? String
+                let turn = eventTurn ?? result.turn
                 let callID = payload["call_id"] as? String
                 let item = payload["item"] as? Object ?? payload
                 let itemType = item["type"] as? String ?? ""
                 let key = item["id"] as? String ?? callID ?? timestamp
-                switch (event["type"] as? String, kind) {
-                case ("event_msg", "task_started"), ("event_msg", "turn_started"):
-                    result = Snapshot(date: date, status: .running, turn: turn.isEmpty ? timestamp : turn)
-                    pendingID = nil
-                case ("event_msg", "user_message"),
-                     ("event_msg", "item_completed") where itemType == "UserMessage":
+                let source = event["type"] as? String
+                let start = source == "event_msg" && (kind == "task_started" || kind == "turn_started")
+                let user = source == "event_msg" && (kind == "user_message" ||
+                    (kind == "item_completed" && itemType == "UserMessage"))
+                // Auxiliary calls may be appended after completion. Late events from the
+                // previous turn must not revive it or stop the next turn either.
+                if !start, !finished, let eventTurn, let activeID, eventTurn != activeID { continue }
+                if start || user {
                     let prompt = item["message"] as? String ?? (item["content"] as? [Object])?.first?["text"] as? String
-                    result = Snapshot(date: date, status: .running, message: prompt ?? "", turn: turn, item: key)
+                    activeID = eventTurn ?? (start || finished ? nil : activeID)
+                    result = Snapshot(date: date, status: .running, message: prompt ?? "",
+                                      turn: activeID ?? timestamp, item: key)
+                    started = true
+                    finished = false
+                    finalReply = nil
                     pendingID = nil
+                    continue
+                }
+                if finished { continue }
+                switch (source, kind) {
                 case ("event_msg", "task_complete"), ("event_msg", "turn_complete"):
                     let final = payload["last_agent_message"] as? String
-                    result.message = final ?? (result.status == .review ? result.message : "")
+                    result.message = final ?? finalReply ?? ""
                     result.status = result.message.isEmpty ? .idle : .review
+                    finished = true
                     result.item = key
                     pendingID = nil
                 case ("event_msg", "turn_aborted"), ("event_msg", "task_aborted"):
                     result = Snapshot(date: date, turn: turn, item: key)
+                    finished = true
                     pendingID = nil
                 case ("event_msg", "error"), ("event_msg", "turn_failed"):
                     result = Snapshot(date: date, status: .failed,
-                        message: payload["message"] as? String ?? "Falha no Codex", turn: turn, item: key)
+                        message: payload["message"] as? String ?? L("Falha no Codex"), turn: turn, item: key)
+                    finished = kind == "turn_failed"
                     pendingID = nil
                 case ("event_msg", "exec_approval_request"), ("event_msg", "apply_patch_approval_request"),
                      ("event_msg", "request_user_input"), ("event_msg", "request_permissions"),
                      ("response_item", "function_call") where ["request_user_input", "request_permissions"].contains(payload["name"] as? String ?? ""):
                     let args = Self.json(payload["arguments"] as? String ?? "")
                     result.status = .waiting
-                    result.message = Self.question(payload) ?? Self.question(args) ?? payload["reason"] as? String ?? "Aguardando aprovação"
+                    result.message = Self.question(payload) ?? Self.question(args) ?? payload["reason"] as? String ?? L("Aguardando aprovação")
                     result.item = key
                     pendingID = callID
                 case ("response_item", "function_call_output") where callID != nil && callID == pendingID:
@@ -216,10 +235,15 @@ public final class CodexReader {
                     if let question = Self.question(item) {
                         result.message = question
                         result.status = .waiting
+                    } else if (item["phase"] as? String) == "final_answer" {
+                        finalReply = text
+                        result.message = text
+                        // With a known turn start, only its completion closes the run.
+                        result.status = started ? .running : .review
                     } else if result.status != .waiting {
                         result.message = text
-                        result.status = (item["phase"] as? String) == "final_answer" ? .review : .running
-                    }
+                        result.status = .running
+                    } else { continue }
                     result.item = key
                 default: continue
                 }
@@ -274,6 +298,6 @@ private final class Database {
 
     private struct Failure: LocalizedError {
         let code: Int32
-        var errorDescription: String? { "Não foi possível ler as sessões do Codex (SQLite \(code))." }
+        var errorDescription: String? { L("Não foi possível ler as sessões do Codex (SQLite %d).", code) }
     }
 }
