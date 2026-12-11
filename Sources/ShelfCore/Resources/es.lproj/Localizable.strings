@@ -149,3 +149,8 @@
 "Tirar esta sessão da fila. Uma nova atividade a traz de volta." = "Quita esta sesión de la lista. Volverá a aparecer cuando haya actividad nueva.";
 "Sessões por página" = "Sesiones por página";
 "Grupo" = "Grupo";
+"Ordem manual" = "Orden manual";
+"Arraste para reordenar a sessão" = "Arrastra para reordenar la sesión";
+"Reordenar" = "Reordenar";
+"Mover para a esquerda" = "Mover a la izquierda";
+"Mover para a direita" = "Mover a la derecha";

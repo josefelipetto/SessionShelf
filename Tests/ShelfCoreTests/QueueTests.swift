@@ -30,6 +30,7 @@ func testShelf() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let file = folder.appendingPathComponent("state.json")
+    try testManualOrder(file: file)
     try q.save(file)
     let bytes = try String(contentsOf: file, encoding: .utf8)
     try check(!["first", "Private", "Secret", "/Projects"].contains(where: bytes.contains), "Nenhum texto salvo")
@@ -140,4 +141,61 @@ func testShelf() throws {
     try check(TerminalLocator.locate(cli2, processes: proc, files: shared) == nil, "Não adivinhar em servidor compartilhado")
     try check(TerminalLocator.locate(cli2, processes: proc, files: "") == nil, "Processo encerrado")
     try check(sample(id: "xx; rm", terminal: TerminalInfo(pid: nil)).resumeCommand == nil, "ID inválido no shell")
+}
+
+private func testManualOrder(file: URL) throws {
+    func session(_ id: String, _ time: TimeInterval, directory: String = "/Work",
+                 status: SessionStatus = .review) -> Session {
+        Session(provider: .codex, externalID: id, title: "Example", directory: directory,
+                message: "Example message", status: status, updatedAt: Date(timeIntervalSince1970: time),
+                revision: String(time))
+    }
+    let a = session("a", 6), personal = session("personal", 5, directory: "/Personal")
+    let b = session("b", 4), closed = session("closed", 3), offline = session("offline", 2), c = session("c", 1)
+    let all = [a, personal, b, closed, offline, c]
+    var queue = try JSONDecoder().decode(QueueState.self, from: Data(#"{"records":{}}"#.utf8))
+    let initial = queue.rows(all.reversed(), sort: .recent)
+    try check(queue.applyManualOrder(initial + initial) && !queue.applyManualOrder(initial),
+              "Ordem manual começa na ordem atual e ignora IDs duplicados")
+    queue.apply(.resolve, to: closed)
+    let visible = queue.rows(all.filter { $0.id != offline.id }, group: .work, sort: .manual)
+    try check(visible.map(\.id) == [a.id, b.id, c.id], "Ordem manual com filtros")
+    try check(queue.moveSession(c.id, relativeTo: a.id, after: false, in: visible),
+              "Mover para antes da primeira sessão visível")
+    queue.apply(.reopen, to: closed)
+    let moved = [c.id, personal.id, a.id, closed.id, offline.id, b.id]
+    try check(queue.rows(all, sort: .manual).map(\.id) == moved,
+              "Sessões filtradas, fechadas e temporariamente ausentes conservam as posições")
+    try queue.save(file)
+    let reloaded = try QueueState.load(file)
+    try check(reloaded == queue && reloaded.rows(all.reversed(), sort: .manual).map(\.id) == moved,
+              "Ordem manual sobrevive a reinício e varredura em outra ordem")
+
+    let laterA = session("a", 100, status: .waiting), new = session("new", 200)
+    let changed = [laterA, personal, b, closed, offline, c, new]
+    queue.apply(.priority(.urgent), to: b)
+    let updated = queue.rows(changed, sort: .manual)
+    try check(updated.map(\.id) == moved + [new.id] && queue.rows(changed, sort: .priority).first?.id == b.id,
+              "Atividade e prioridade não alteram posições manuais e novas sessões aparecem no fim")
+    try check(queue.applyManualOrder(updated) && !queue.applyManualOrder(updated),
+              "Só grava sessões novas uma vez")
+
+    queue.apply(.setFavorite(true), to: b)
+    queue.apply(.resolve, to: c)
+    let sections = queue.rows(changed, showResolved: true, sort: .manual)
+    let unchanged = queue
+    try check(sections.first?.id == b.id && sections.last?.id == c.id &&
+              !queue.moveSession(a.id, relativeTo: b.id, after: false, in: sections) &&
+              !queue.moveSession(a.id, relativeTo: c.id, after: true, in: sections),
+              "Favoritos e sessões fechadas mantêm suas seções")
+    try check(!queue.moveSession(new.id, relativeTo: new.id, after: true, in: sections) &&
+              !queue.moveSession("missing", relativeTo: a.id, after: true, in: sections) &&
+              !queue.moveSession(a.id, relativeTo: "missing", after: true, in: sections) &&
+              !queue.moveSession(a.id, relativeTo: personal.id, after: true, in: sections) && queue == unchanged,
+              "Destino inválido, movimento para si e posição atual não modificam a fila")
+    queue.apply(.setFavorite(true), to: a)
+    let favorites = queue.rows(changed, sort: .manual)
+    try check(queue.moveSession(a.id, relativeTo: b.id, after: true, in: favorites) &&
+              queue.rows(changed, sort: .manual).prefix(2).map(\.id) == [b.id, a.id],
+              "Mover para depois de outro favorito")
 }

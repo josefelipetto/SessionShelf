@@ -27,6 +27,12 @@ extension Stage {
 struct ShelfView: View {
     @ObservedObject var store: Store
     var compactGripHover: (Bool) -> Void = { _ in }
+    @GestureState private var cardDrag: CardDrag?
+    private let cardGap: CGFloat = 8
+    private struct CardDrag: Equatable {
+        var target: String?
+        var after = false
+    }
     static let small = NSSize(width: 446, height: 36)
     static let large = NSSize(width: 748, height: 278)
     let cellRadius: CGFloat = 12
@@ -193,7 +199,7 @@ struct ShelfView: View {
             Menu {
                 Section(L("Ordenar por")) {
                     ForEach(ShelfSort.allCases, id: \.self) { order in
-                        Button { store.sort = order } label: {
+                        Button { store.setSort(order) } label: {
                             if order == store.sort { Label(order.label, systemImage: "checkmark") }
                             else { Text(order.label) }
                         }
@@ -240,25 +246,83 @@ struct ShelfView: View {
 
     private var cards: some View {
         GeometryReader { space in
-            let gap: CGFloat = 8
             let slots = max(1, min(store.pageSize, store.rows.count))
-            let width = max(108, floor((space.size.width - CGFloat(slots - 1) * gap) / CGFloat(slots)))
+            let width = max(108, floor((space.size.width - CGFloat(slots - 1) * cardGap) / CGFloat(slots)))
             ScrollViewReader { scroll in
                 ScrollView(.horizontal) {
-                    HStack(spacing: gap) {
+                    HStack(spacing: cardGap) {
                         ForEach(store.cards) { row in
-                            card(row, dense: width < 150)
-                                .frame(width: width, height: space.size.height)
-                                .id(row.id)
+                            Group {
+                                if store.sort == .manual {
+                                    GeometryReader { cell in
+                                        card(row, dense: width < 150)
+                                            .overlay(alignment: .trailing) {
+                                                reorderHandle(row, cell: cell, viewport: space)
+                                                    .padding(.trailing, width < 150 ? 6 : 8)
+                                            }
+                                            .overlay(alignment: cardDrag?.after == true ? .trailing : .leading) {
+                                                if cardDrag?.target == row.id {
+                                                    Capsule().fill(.white).frame(width: 3).padding(.vertical, 5)
+                                                        .allowsHitTesting(false).accessibilityHidden(true)
+                                                }
+                                            }
+                                    }
+                                } else {
+                                    card(row, dense: width < 150)
+                                }
+                            }
+                            .frame(width: width, height: space.size.height)
+                            .id(row.id)
                         }
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onChange(of: store.cards.map(\.id)) {
+                    if store.sort == .manual, let selected = store.selection { scroll.scrollTo(selected.id) }
+                }
                 .onChange(of: store.page) {
-                    if let first = store.cards.first { scroll.scrollTo(first.id, anchor: .leading) }
+                    if store.sort != .manual, let first = store.cards.first { scroll.scrollTo(first.id, anchor: .leading) }
                 }
             }
         }
+    }
+
+    private func reorderHandle(_ row: Row, cell: GeometryProxy, viewport: GeometryProxy) -> some View {
+        // The gesture stays inside the shelf. A session's ID never enters the drag pasteboard.
+        func destination(at point: CGPoint) -> CardDrag {
+            var drag = CardDrag()
+            let page = store.cards
+            guard viewport.frame(in: .global).contains(point),
+                  let sourceIndex = page.firstIndex(where: { $0.id == row.id }) else { return drag }
+            let frame = cell.frame(in: .global)
+            let stride = frame.width + cardGap
+            let x = point.x - frame.minX + CGFloat(sourceIndex) * stride
+            guard x >= 0, x < CGFloat(page.count) * stride - cardGap else { return drag }
+            let index = Int((x + cardGap / 2) / stride)
+            let target = page[index]
+            guard store.canMoveSession(row.id, relativeTo: target.id) else { return drag }
+            drag.target = target.id
+            drag.after = x - CGFloat(index) * stride >= frame.width / 2
+            return drag
+        }
+        let drag = DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .updating($cardDrag) { value, state, _ in state = destination(at: value.location) }
+            .onEnded { value in
+                let result = destination(at: value.location)
+                if let target = result.target { _ = store.moveSession(row.id, relativeTo: target, after: result.after) }
+            }
+        return Image(systemName: "line.3.horizontal")
+            .font(.system(size: 12, weight: .semibold)).foregroundStyle(quiet)
+            .frame(width: 22, height: 24).contentShape(Rectangle()).gesture(drag)
+            .help(L("Arraste para reordenar a sessão"))
+            .accessibilityLabel(L("Reordenar") + " · " + displayTitle(row))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .decrement: _ = store.move(row, offset: -1)
+                case .increment: _ = store.move(row, offset: 1)
+                @unknown default: break
+                }
+            }
     }
 
     private func card(_ row: Row, dense: Bool) -> some View {
@@ -273,7 +337,7 @@ struct ShelfView: View {
                     Text(displayTitle(row)).font(.system(size: 13, weight: .semibold))
                         .lineLimit(dense ? 3 : 2).truncationMode(.tail).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.trailing, dense ? 20 : 0)
+                        .padding(.trailing, dense || store.sort == .manual ? 20 : 0)
                     Spacer(minLength: 0)
                     if dense { cardStatus(row) }
                     HStack(spacing: 4) {
@@ -312,7 +376,7 @@ struct ShelfView: View {
         .overlay(RoundedRectangle(cornerRadius: cellRadius)
             .strokeBorder(active ? color.opacity(0.85) : .white.opacity(0.07), lineWidth: 1)
             .allowsHitTesting(false))
-        .onHover { inside in if inside { store.select(row) } }
+        .onHover { inside in if inside && cardDrag == nil { store.select(row) } }
         .contextMenu { context(row) }
     }
 
@@ -406,6 +470,13 @@ struct ShelfView: View {
                   systemImage: row.isFavorite ? "star.slash" : "star")
         }
         Divider()
+        if store.sort == .manual {
+            Button(L("Mover para a esquerda")) { _ = store.move(row, offset: -1) }
+                .disabled(!store.canMove(row, offset: -1))
+            Button(L("Mover para a direita")) { _ = store.move(row, offset: 1) }
+                .disabled(!store.canMove(row, offset: 1))
+            Divider()
+        }
         Menu(L("Prioridade")) { PriorityChoices(store: store, row: row) }
         if !store.privacy {
             Button(L("Editar etiquetas…")) { store.editTags(row) }

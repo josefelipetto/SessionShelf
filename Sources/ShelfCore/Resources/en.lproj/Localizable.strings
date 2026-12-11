@@ -149,3 +149,8 @@
 "Tirar esta sessão da fila. Uma nova atividade a traz de volta." = "Remove this session from the shelf. New activity brings it back.";
 "Sessões por página" = "Sessions per Page";
 "Grupo" = "Group";
+"Ordem manual" = "Manual order";
+"Arraste para reordenar a sessão" = "Drag to reorder the session";
+"Reordenar" = "Reorder";
+"Mover para a esquerda" = "Move left";
+"Mover para a direita" = "Move right";

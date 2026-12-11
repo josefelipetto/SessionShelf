@@ -84,6 +84,7 @@ Clique na estrela de um cartão para favoritar a sessão. Os favoritos aparecem 
 - Use os filtros **Trabalho** e **Pessoal** para ver as sessões de cada grupo.
 - Clique com o botão direito no cartão para escolher a **Prioridade** ou **Editar etiquetas…**. A prioridade padrão é **Normal**. Separe as etiquetas por vírgulas, como `PR, Backend`. Salve o campo vazio para removê-las.
 - O botão **↑↓** ordena as sessões por prioridade, primeira etiqueta em ordem alfabética, estado ou atividade recente. A escolha fica salva.
+- Para organizar à mão, escolha **↑↓ → Ordem manual**. Arraste pela alça de um cartão e solte na metade esquerda ou direita de outro para colocá-lo antes ou depois. Pelo botão direito, também dá para movê-lo para a página anterior ou seguinte. Os favoritos continuam no início e a ordem fica salva neste Mac.
 - Em **⋯ → Sessões por página**, escolha de 1 a 12 cartões na mesma linha. O padrão é quatro. O painel lembra a escolha e permite rolagem horizontal quando faltar espaço.
 
 <details>

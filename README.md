@@ -64,6 +64,7 @@ If macOS can’t confirm the change, click **Open Login Items** in the alert. Un
 | Find the next decision | **Reply** flags a detected question or approval. **Review** means a response is ready. **Failed** marks a turn that ended with an error. |
 | Keep track of follow-ups | Starred sessions come first in every sort order and keep their live status. Click the star again to remove a favorite. |
 | Organize a busy queue | Filter by Work or Personal. Right-click a card to edit tags or priority. Use **↑↓** to sort by priority, first tag, status or recent activity. |
+| Arrange sessions by hand | Choose **↑↓ → Manual order**, then drag a card by its handle. Drop it on the left or right half of another card to place it before or after. The card’s right-click menu also lets you move it across a page boundary. Favorites stay first, and your order is saved on this Mac. |
 | See more sessions side by side | Choose **⋯ → Sessions per Page** to show 1–12 cards in a single row. The default is four. The shelf remembers your choice and scrolls horizontally when space is tight. |
 | Present your screen | Click the eye for **Private mode** to hide titles, project folders, messages and tags. Status and priority remain visible. |
 | Arrange the shelf | Pin it open, drag it between displays or select **⋯ → Move to Top Center**. The menu also lets you choose a time range from eight hours to seven days. |

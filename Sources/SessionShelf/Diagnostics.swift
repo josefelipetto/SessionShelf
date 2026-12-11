@@ -51,6 +51,7 @@ func renderDemo(to folder: URL) throws {
     precondition(TerminalFocusResult.run("error number -1712") == .failed)
     try checkPanelDrag()
     try checkPageSizePreference()
+    try checkManualSorting()
     checkFolderFilters()
     let store = Store(demo: true)
     func render<Content: View>(_ name: String, size: NSSize, view: Content,
@@ -96,9 +97,9 @@ func renderDemo(to folder: URL) throws {
     store.setExpanded(false)
     precondition(!store.processingOnly && store.pending == 2)
     store.setExpanded(true)
-    store.sort = .tag
+    store.setSort(.tag)
     precondition(store.rows.first?.id == tagged.id)
-    store.sort = .priority
+    store.setSort(.priority)
     precondition(store.rows.first?.priority == .urgent)
     store.area = .work
     store.privacy = true
@@ -156,7 +157,7 @@ func renderDemo(to folder: URL) throws {
                 status: statuses[index % statuses.count], updatedAt: now.addingTimeInterval(-Double(index * 60)),
                 revision: "r1")
     }
-    store.sort = .recent
+    store.setSort(.recent)
     store.loadPreview(examplesForPaging)
     store.apply(.setFavorite(true), to: store.rows[0])
     store.select(store.rows.last!)
@@ -184,7 +185,7 @@ func renderDemo(to folder: URL) throws {
     store.changePage(1)
     precondition(store.cards.first?.id == examplesForPaging[1].id)
     store.pageSize = 4
-    store.sort = .priority
+    store.setSort(.priority)
 
     // Keep the README examples independent of the user's language and session history.
     let previousLanguage = store.language
@@ -240,6 +241,57 @@ private func checkPageSizePreference() throws {
     store.pageSize = 12
     precondition(Store(defaults: defaults, stateURL: stateURL).pageSize == 12)
     print("OK · Sessões por página e restauração da preferência")
+}
+
+@MainActor
+private func checkManualSorting() throws {
+    let suite = "SessionShelf.manualOrder." + UUID().uuidString
+    guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileReadUnknown) }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+    let stateURL = folder.appendingPathComponent("decisions.json")
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+    }
+    let sessions = englishExamples().map(\.session)
+    let store = Store(defaults: defaults, stateURL: stateURL)
+    store.receive(Scan(sessions: sessions))
+    store.setExpanded(true)
+    store.setSort(.recent)
+    store.pageSize = 2
+    let original = store.rows
+    let moving = original[2]
+    store.select(moving)
+    store.setSort(.manual)
+    precondition(store.rows == original && store.page == 1)
+    precondition(store.canMove(moving, offset: -1) && store.move(moving, offset: -1))
+    precondition(store.page == 0 && store.selection?.id == moving.id && store.cards[1].id == moving.id)
+
+    store.area = .work
+    let work = store.rows
+    precondition(work.count == 3)
+    precondition(store.moveSession(work.last!.id, relativeTo: work[0].id, after: false))
+    store.area = nil
+    let reordered = store.rows.map(\.id)
+    precondition(reordered == [work[2].id, moving.id, work[0].id, work[1].id])
+    store.setSort(.recent)
+    precondition(store.rows == original && !store.move(moving, offset: -1))
+    store.setSort(.manual)
+    let extra = Demo.sessions[0]
+    let scan = Scan(sessions: [extra] + sessions.reversed())
+    store.receive(scan)
+    precondition(store.rows.map(\.id) == reordered + [extra.id])
+
+    let restored = Store(defaults: defaults, stateURL: stateURL)
+    restored.receive(scan)
+    precondition(restored.sort == .manual && restored.rows == store.rows)
+    // A failed write must leave both the selection and the displayed order intact.
+    try FileManager.default.moveItem(at: stateURL, to: folder.appendingPathComponent("saved.json"))
+    try FileManager.default.createDirectory(at: stateURL, withIntermediateDirectories: false)
+    let selection = restored.selectedID
+    precondition(!restored.move(restored.rows[1], offset: -1))
+    precondition(restored.rows == store.rows && restored.selectedID == selection && restored.notice != nil)
+    print("OK · Ordem manual, grupos, páginas e persistência")
 }
 
 @MainActor

@@ -67,12 +67,7 @@ final class Store: ObservableObject {
     @Published private(set) var globalPending: [Row] = []
     @Published private(set) var processingCount = 0
     @Published private(set) var processingOnly = false
-    @Published var sort: ShelfSort = .priority {
-        didSet {
-            if !demo { defaults.set(sort.rawValue, forKey: "sort") }
-            selectFirst()
-        }
-    }
+    @Published private(set) var sort: ShelfSort = .priority
     @Published var selectedID: String?
     @Published var expanded = false
     @Published var pinned = false
@@ -209,15 +204,39 @@ final class Store: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.polling = false
-                if self.loading { self.loading = false }
                 if self.hours != hours || self.state != snapshot || self.scanner !== scanner { self.refresh(); return }
-                if self.errors != scan.errors { self.errors = scan.errors }
-                if self.items != scan.sessions {
-                    self.items = scan.sessions
-                    self.rebuild()
-                }
+                self.receive(scan)
             }
         }
+    }
+
+    func receive(_ scan: Scan) {
+        if loading { loading = false }
+        if errors != scan.errors { errors = scan.errors }
+        guard items != scan.sessions else { return }
+        items = scan.sessions
+        if sort == .manual {
+            let all = state.rows(items, showResolved: true, sort: .manual, rules: folderRules)
+            _ = rememberManualOrder(all)
+        }
+        rebuild()
+    }
+
+    func setSort(_ newSort: ShelfSort) {
+        guard sort != newSort else { return }
+        if newSort == .manual {
+            let all = state.rows(items, showResolved: true, sort: sort, rules: folderRules)
+            guard rememberManualOrder(all) else { return }
+        }
+        sort = newSort
+        if !demo { defaults.set(newSort.rawValue, forKey: "sort") }
+        if newSort == .manual { rebuild() } else { selectFirst() }
+    }
+
+    private func rememberManualOrder(_ all: [Row]) -> Bool {
+        var next = state
+        guard next.applyManualOrder(all) else { return true }
+        return save(next)
     }
 
     func setFolderRules(_ rules: FolderRules) {
@@ -262,7 +281,7 @@ final class Store: ObservableObject {
 
     func loadPreview(_ examples: [Session]) {
         guard demo else { return }
-        items = examples
+        receive(Scan(sessions: examples))
         area = nil
         showResolved = false
         selectFirst()
@@ -278,17 +297,56 @@ final class Store: ObservableObject {
         if rows.indices.contains(index) { select(rows[index]) }
     }
 
+    func canMoveSession(_ sourceID: String, relativeTo targetID: String) -> Bool {
+        guard sort == .manual, maySave, sourceID != targetID,
+              let source = rows.first(where: { $0.id == sourceID }),
+              let target = rows.first(where: { $0.id == targetID }) else { return false }
+        return source.sharesManualSection(with: target)
+    }
+
+    @discardableResult
+    func moveSession(_ sourceID: String, relativeTo targetID: String, after: Bool) -> Bool {
+        guard sort == .manual, let source = rows.first(where: { $0.id == sourceID }) else { return false }
+        var next = state
+        guard next.moveSession(sourceID, relativeTo: targetID, after: after, in: rows),
+              save(next) else { return false }
+        select(source)
+        rebuild()
+        return true
+    }
+
+    private func neighbor(of row: Row, offset: Int) -> Row? {
+        guard sort == .manual, maySave, offset == 1 || offset == -1,
+              let index = rows.firstIndex(where: { $0.id == row.id }),
+              rows.indices.contains(index + offset) else { return nil }
+        let target = rows[index + offset]
+        return rows[index].sharesManualSection(with: target) ? target : nil
+    }
+
+    func canMove(_ row: Row, offset: Int) -> Bool { neighbor(of: row, offset: offset) != nil }
+
+    @discardableResult
+    func move(_ row: Row, offset: Int) -> Bool {
+        guard let target = neighbor(of: row, offset: offset) else { return false }
+        return moveSession(row.id, relativeTo: target.id, after: offset > 0)
+    }
+
     func apply(_ action: QueueState.Action, to row: Row) {
         var next = state
         next.apply(action, to: row.session)
-        if !demo {
-            guard maySave else { flash(L("Não foi possível ler as decisões locais. Arquivo preservado.")); return }
-            do { try next.save(stateURL) }
-            catch { flash(L("Erro ao salvar a decisão neste Mac.")); return }
-        }
-        state = next
+        guard save(next) else { return }
         if case .priority = action { selectedID = row.id }
         rebuild()
+    }
+
+    private func save(_ next: QueueState) -> Bool {
+        if !demo {
+            guard maySave else { flash(L("Não foi possível ler as decisões locais. Arquivo preservado.")); return false }
+            do { try next.save(stateURL) }
+            catch { flash(L("Erro ao salvar a decisão neste Mac.")); return false }
+        }
+        state = next
+        return true
     }
 
     func togglePin() {
