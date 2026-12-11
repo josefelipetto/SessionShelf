@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+.swiftpm/
+build/
+DerivedData/
+*.xcuserstate
+*.xcuserdata/
+*.log
+*.sqlite*
+*.jsonl
+.env*
+
+.build-*/

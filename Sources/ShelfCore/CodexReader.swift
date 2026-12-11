@@ -1,0 +1,279 @@
+import Foundation
+import SQLite3
+
+/// Reads Codex's local projections. Calls are serialized by the shelf's polling queue.
+public final class CodexReader {
+    private let base: URL
+    private var tails: [String: (key: String, result: Snapshot)] = [:]
+
+    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        base = home.appendingPathComponent(".codex", isDirectory: true)
+    }
+
+    public func read(since: Date, retaining: Set<String>) throws -> [Session] {
+        guard let state = try Database(base.appendingPathComponent("state_5.sqlite")) else { return [] }
+        let history = try Database(base.appendingPathComponent("thread_history_1.sqlite"))
+        // Keep turn and item reads on one consistent, read-only WAL snapshot.
+        _ = try history?.query("BEGIN DEFERRED")
+        var sessions: [Session] = []
+        // Older CLI versions predate name, preview, attached threads and paginated history.
+        let columns = Set(try state.query("PRAGMA table_info(threads)").map { $0[1] })
+        let name = columns.contains("name") ? "NULLIF(name, '')," : ""
+        let visible = columns.contains("preview") ? "AND preview <> ''" : ""
+        let root = columns.contains("attached_thread_parent_id") ? "AND attached_thread_parent_id IS NULL" : ""
+        let mode = columns.contains("history_mode") ? "history_mode" : "'legacy'"
+        let retained = retaining.isEmpty ? "" : "OR id IN (" + retaining.map { _ in "?" }.joined(separator: ",") + ")"
+        let rows = try state.query("""
+            SELECT id, source, cwd, COALESCE(\(name) title, ''), updated_at, rollout_path, \(mode)
+            FROM threads
+            WHERE archived = 0 \(visible) \(root)
+              AND source IN ('cli', 'vscode', '{"custom":"atlas"}', '{"custom":"chatgpt"}')
+              AND (updated_at >= ? \(retained))
+            ORDER BY updated_at DESC
+            """, [String(Int64(since.timeIntervalSince1970.rounded(.down)))] + Array(retaining))
+        for row in rows {
+            let id = row[0]
+            guard UUID(uuidString: id) != nil else { continue }
+            let fallback = Date(timeIntervalSince1970: Double(row[4]) ?? 0)
+            var snapshot: Snapshot?
+            if row[6] == "paginated", let history {
+                snapshot = try projectedThread(id, db: history)
+            }
+            if snapshot == nil {
+                snapshot = tail(id: id, path: row[5], fallback: fallback)
+            }
+            let result = snapshot ?? Snapshot(date: fallback)
+            // A settings change can bump threads.updated_at months after the last real turn.
+            guard result.date >= since || retaining.contains(id) else { continue }
+            sessions.append(Session(provider: .codex, externalID: id,
+                title: row[3].isEmpty ? URL(fileURLWithPath: row[2]).lastPathComponent : row[3],
+                directory: row[2], message: result.message, status: result.status,
+                updatedAt: result.date, revision: result.revision,
+                terminal: row[1] == "cli" ? TerminalInfo(pid: nil) : nil))
+        }
+        let present = Set(sessions.map(\.externalID))
+        tails = tails.filter { present.contains($0.key) }
+        return sessions
+    }
+
+    private struct Snapshot {
+        var date: Date
+        var status: SessionStatus = .idle
+        var message = ""
+        var turn = ""
+        var item = ""
+        var revision: String { "\(turn):\(status.rawValue):\(item)" }
+    }
+
+    private typealias Object = [String: Any]
+    private static func json(_ text: String) -> Object {
+        (try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? Object) ?? [:]
+    }
+
+    private static func question(_ item: Object) -> String? {
+        guard let question = (item["questions"] as? [Object])?.first else { return nil }
+        return question["title"] as? String ?? question["question"] as? String
+    }
+
+    private func projectedThread(_ id: String, db: Database) throws -> Snapshot? {
+        guard let turn = try db.query("""
+            SELECT turn_id, status, started_at, completed_at, final_agent_item_id, error_json
+            FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1
+            """, [id]).first else { return nil }
+        let when = Double(turn[3]) ?? Double(turn[2]) ?? 0
+        var result = Snapshot(date: Date(timeIntervalSince1970: when), turn: turn[0], item: turn[4])
+        switch turn[1] {
+        case "failed":
+            result.status = .failed
+            result.message = Self.json(turn[5])["message"] as? String ?? "Falha no Codex"
+            return result
+        case "interrupted", "cancelled", "aborted": return result
+        case "inProgress", "in_progress":
+            result.status = .running
+            // Avoid using the thread's metadata timestamp for liveness.
+            let last = try db.query("""
+                SELECT created_at_ms FROM thread_items WHERE thread_id = ? AND turn_id = ?
+                ORDER BY rollout_ordinal DESC LIMIT 1
+                """, [id, turn[0]]).first
+            if let last, let ms = Double(last[0]) {
+                result.date = max(result.date, Date(timeIntervalSince1970: ms / 1000))
+            }
+        case "completed": break
+        default: return result
+        }
+
+        // A question may be followed by tool calls or progress updates in the same turn.
+        // Only a newer user message or a final answer supersedes it.
+        let messages = try db.query("""
+            SELECT item_type, item_id, CASE
+                WHEN item_type <> 'userMessage' THEN item_json
+                WHEN json_valid(item_json) THEN substr(json_extract(item_json, '$.content[0].text'), 1, 800)
+                END
+            FROM thread_items WHERE thread_id = ? AND turn_id = ?
+              AND item_type IN ('userMessage','agentMessage','requestUserInput','approvalRequest')
+            ORDER BY rollout_ordinal DESC LIMIT 24
+            """, [id, turn[0]])
+        for row in messages {
+            if row[0] == "userMessage" {
+                if result.status == .running && result.message.isEmpty { result.message = row[2] }
+                break
+            }
+            let data = Self.json(row[2])
+            let text = data["text"] as? String ?? ""
+            if (row[0] == "approvalRequest" || row[0] == "requestUserInput"),
+               !["pending", "inProgress", ""].contains(data["status"] as? String ?? "") { continue }
+            if Self.question(data) != nil || row[0] == "approvalRequest" || row[0] == "requestUserInput" {
+                result.status = .waiting
+                result.message = Self.question(data) ?? data["message"] as? String ?? text
+                result.item = row[1]
+                break
+            }
+            if result.message.isEmpty { result.message = text }
+            if (data["phase"] as? String) == "final_answer" || row[1] == turn[4] {
+                if turn[1] == "completed", !text.isEmpty {
+                    result.status = .review
+                    result.message = text
+                    result.item = row[1]
+                }
+                break
+            }
+        }
+        return result
+    }
+
+    // Legacy CLI sessions have no projection. Never scan an entire conversation on each poll.
+    private func tail(id: String, path: String, fallback: Date) -> Snapshot? {
+        guard path.hasSuffix(".jsonl") else { return nil }
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        let sessions = base.appendingPathComponent("sessions").resolvingSymlinksInPath()
+        guard file.path.hasPrefix(sessions.path + "/"),
+              let info = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]),
+              info.isRegularFile == true, let size = info.fileSize, let modified = info.contentModificationDate else { return nil }
+        let key = "\(file.path):\(size):\(modified.timeIntervalSince1970)"
+        if let cached = tails[id], cached.key == key { return cached.result }
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        let limit = 512 * 1024
+        do {
+            try handle.seek(toOffset: UInt64(max(0, size - limit)))
+            guard let bytes = try handle.read(upToCount: limit) else { return nil }
+            var result = Snapshot(date: fallback)
+            var pendingID: String?
+            for line in bytes.split(separator: 10) {
+                guard let event = try? JSONSerialization.jsonObject(with: line) as? Object,
+                      let payload = event["payload"] as? Object,
+                      let kind = payload["type"] as? String else { continue }
+                let timestamp = event["timestamp"] as? String ?? ""
+                let date = (try? Date(timestamp, strategy: .iso8601.time(includingFractionalSeconds: true)))
+                    ?? (try? Date(timestamp, strategy: .iso8601)) ?? fallback
+                let turn = payload["turn_id"] as? String ?? result.turn
+                let callID = payload["call_id"] as? String
+                let item = payload["item"] as? Object ?? payload
+                let itemType = item["type"] as? String ?? ""
+                let key = item["id"] as? String ?? callID ?? timestamp
+                switch (event["type"] as? String, kind) {
+                case ("event_msg", "task_started"), ("event_msg", "turn_started"):
+                    result = Snapshot(date: date, status: .running, turn: turn.isEmpty ? timestamp : turn)
+                    pendingID = nil
+                case ("event_msg", "user_message"),
+                     ("event_msg", "item_completed") where itemType == "UserMessage":
+                    let prompt = item["message"] as? String ?? (item["content"] as? [Object])?.first?["text"] as? String
+                    result = Snapshot(date: date, status: .running, message: prompt ?? "", turn: turn, item: key)
+                    pendingID = nil
+                case ("event_msg", "task_complete"), ("event_msg", "turn_complete"):
+                    let final = payload["last_agent_message"] as? String
+                    result.message = final ?? (result.status == .review ? result.message : "")
+                    result.status = result.message.isEmpty ? .idle : .review
+                    result.item = key
+                    pendingID = nil
+                case ("event_msg", "turn_aborted"), ("event_msg", "task_aborted"):
+                    result = Snapshot(date: date, turn: turn, item: key)
+                    pendingID = nil
+                case ("event_msg", "error"), ("event_msg", "turn_failed"):
+                    result = Snapshot(date: date, status: .failed,
+                        message: payload["message"] as? String ?? "Falha no Codex", turn: turn, item: key)
+                    pendingID = nil
+                case ("event_msg", "exec_approval_request"), ("event_msg", "apply_patch_approval_request"),
+                     ("event_msg", "request_user_input"), ("event_msg", "request_permissions"),
+                     ("response_item", "function_call") where ["request_user_input", "request_permissions"].contains(payload["name"] as? String ?? ""):
+                    let args = Self.json(payload["arguments"] as? String ?? "")
+                    result.status = .waiting
+                    result.message = Self.question(payload) ?? Self.question(args) ?? payload["reason"] as? String ?? "Aguardando aprovação"
+                    result.item = key
+                    pendingID = callID
+                case ("response_item", "function_call_output") where callID != nil && callID == pendingID:
+                    result = Snapshot(date: date, status: .running, turn: turn, item: key)
+                    pendingID = nil
+                case ("response_item", "function_call"), ("response_item", "custom_tool_call"),
+                     ("response_item", "reasoning"):
+                    // Large tool results can push the turn-start event out of the bounded tail.
+                    if result.status != .waiting { result.status = .running }
+                case ("event_msg", "agent_message"),
+                     ("event_msg", "item_completed") where itemType == "AgentMessage",
+                     ("response_item", "message") where payload["role"] as? String == "assistant":
+                    let parts = (item["content"] as? [Object])?.compactMap { $0["text"] as? String }
+                    let text = item["message"] as? String ?? parts?.joined(separator: " ") ?? ""
+                    if let question = Self.question(item) {
+                        result.message = question
+                        result.status = .waiting
+                    } else if result.status != .waiting {
+                        result.message = text
+                        result.status = (item["phase"] as? String) == "final_answer" ? .review : .running
+                    }
+                    result.item = key
+                default: continue
+                }
+                result.date = date
+                result.turn = turn.isEmpty ? result.turn : turn
+            }
+            tails[id] = (key, result)
+            return result
+        } catch { return nil }
+    }
+}
+
+private final class Database {
+    private let handle: OpaquePointer
+
+    init?(_ file: URL) throws {
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        var connection: OpaquePointer?
+        let result = sqlite3_open_v2(file.path, &connection, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil)
+        guard result == SQLITE_OK, let connection else {
+            sqlite3_close(connection)
+            throw Failure(code: result)
+        }
+        handle = connection
+        sqlite3_busy_timeout(handle, 100)
+    }
+
+    deinit { sqlite3_close(handle) }
+
+    func query(_ sql: String, _ arguments: [String] = []) throws -> [[String]] {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
+            throw Failure(code: sqlite3_errcode(handle))
+        }
+        defer { sqlite3_finalize(statement) }
+        for (index, arg) in arguments.enumerated() {
+            let code = sqlite3_bind_text(statement, Int32(index + 1), arg, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            guard code == SQLITE_OK else { throw Failure(code: code) }
+        }
+        var rows: [[String]] = []
+        while true {
+            switch sqlite3_step(statement) {
+            case SQLITE_ROW:
+                rows.append((0..<sqlite3_column_count(statement)).map {
+                    sqlite3_column_text(statement, $0).map { String(cString: $0) } ?? ""
+                })
+            case SQLITE_DONE: return rows
+            default: throw Failure(code: sqlite3_errcode(handle))
+            }
+        }
+    }
+
+    private struct Failure: LocalizedError {
+        let code: Int32
+        var errorDescription: String? { "Não foi possível ler as sessões do Codex (SQLite \(code))." }
+    }
+}
