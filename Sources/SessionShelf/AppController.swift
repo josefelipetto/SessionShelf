@@ -2,11 +2,6 @@ import AppKit
 import SwiftUI
 import ShelfCore
 
-final class ShelfPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-}
-
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = Store()
@@ -15,11 +10,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hoverJob: DispatchWorkItem?
     private var handlingMenu = false
     private var menuDepth = 0
-    private let defaults = UserDefaults.standard
-    private var screenID: UInt32 {
-        get { UInt32(clamping: defaults.integer(forKey: "screen")) }
-        set { defaults.set(Int(newValue), forKey: "screen") }
-    }
+    private var overCompactGrip = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -31,19 +22,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         store.languageChanged = { [weak self] in self?.updateStatusText() }
         updateStatusText()
-        panel = ShelfPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                           backing: .buffered, defer: false)
+        panel = ShelfPanel()
         panel.title = L("SessionShelf")
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.isMovable = false
-        panel.acceptsMouseMovedEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        let view = NSHostingView(rootView: ShelfView(store: store).onHover { [weak self] entered in
+        panel.dragChanged = { [weak self] in
+            guard let self else { return }
+            self.hoverJob?.cancel()
+            if !self.panel.isDragging && !self.inside() { self.hover(false) }
+        }
+        let shelf = ShelfView(store: store, compactGripHover: { [weak self] entered in
+            guard let self else { return }
+            self.overCompactGrip = entered
+            if entered { self.hoverJob?.cancel() }
+            else if self.inside() { self.hover(true) }
+        })
+        let view = NSHostingView(rootView: shelf.onHover { [weak self] entered in
             self?.hover(entered)
         })
         view.sizingOptions = []
@@ -110,20 +108,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !inside() { hover(false) }
     }
 
-    private func displayNumber(_ screen: NSScreen) -> UInt32 {
-        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
-    }
-
     @objc private func placePanel() {
         guard let panel else { return }
         if store.hidden { panel.orderOut(nil); return }
-        let monitors = NSScreen.screens
-        guard let screen = monitors.first(where: { displayNumber($0) == screenID }) ?? monitors.first else { return }
-        let rect = screen.visibleFrame
-        let size = store.expanded ? ShelfView.large : ShelfView.small
-        let frame = NSRect(x: round(rect.midX - size.width / 2), y: rect.maxY - size.height - 4,
-                           width: size.width, height: size.height)
-        panel.setFrame(frame, display: true, animate: false)
+        if store.expanded { overCompactGrip = false }
+        panel.place(size: store.expanded ? ShelfView.large : ShelfView.small)
         panel.orderFrontRegardless()
     }
 
@@ -131,9 +120,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func hover(_ inside: Bool) {
         hoverJob?.cancel()
-        guard !store.pinned, !store.hidden, !handlingMenu, menuDepth == 0 else { return }
+        if !inside { overCompactGrip = false }
+        guard !panel.isDragging, !overCompactGrip, !store.pinned, !store.hidden, !handlingMenu, menuDepth == 0 else { return }
         let job = DispatchWorkItem { [weak self] in
-            guard let self, !self.store.pinned, !self.store.hidden, !self.handlingMenu, self.menuDepth == 0,
+            guard let self, !self.panel.isDragging, !self.overCompactGrip,
+                  !self.store.pinned, !self.store.hidden, !self.handlingMenu, self.menuDepth == 0,
                   self.inside() == inside else { return }
             self.store.setExpanded(inside)
         }
@@ -165,6 +156,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.sectionHeader(title: L("SessionShelf")))
         option(store.hidden ? L("Mostrar faixa") : L("Ocultar faixa"), "hidden")
         option(L("Manter painel aberto"), "pin", check: store.pinned)
+        option(L("Voltar ao topo central"), "resetPosition")
         option(L("Modo privado"), "privacy", check: store.privacy)
         option(L("Mostrar resolvidas"), "resolved", check: store.showResolved)
         menu.addItem(languageMenuItem())
@@ -174,13 +166,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (hours, title) in [(8, "Últimas 8 horas"), (24, "Últimas 24 horas"), (72, "Últimos 3 dias"), (168, "Últimos 7 dias")] {
             option(L(title), "hours", check: store.hours == hours, tag: hours)
         }
-        if NSScreen.screens.count > 1 || screenID != 0 {
+        if NSScreen.screens.count > 1 || panel.screenID != 0 {
             menu.addItem(.separator())
             menu.addItem(.sectionHeader(title: L("Tela")))
-            option(L("Principal"), "display", check: screenID == 0)
+            option(L("Principal"), "display", check: panel.screenID == 0)
             for screen in NSScreen.screens {
-                let id = displayNumber(screen)
-                option(screen.localizedName, "display", check: id == screenID, tag: Int(id))
+                let id = screen.shelfID
+                option(screen.localizedName, "display", check: id == panel.screenID, tag: Int(id))
             }
         }
         menu.addItem(.separator())
@@ -227,7 +219,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "resolved": store.showResolved.toggle()
         case "refresh": store.refresh()
         case "hours": store.hours = item.tag
-        case "display": screenID = UInt32(item.tag); placePanel()
+        case "display": panel.screenID = UInt32(item.tag); placePanel()
+        case "resetPosition": panel.resetPosition(); placePanel()
         case "quit": NSApp.terminate(nil)
         default: break
         }

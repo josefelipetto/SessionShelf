@@ -85,6 +85,8 @@
 "SessionShelf · Clique para fixar ou recolher. Botão direito para opções." = "SessionShelf · Click to pin or collapse. Right-click for options.";
 "Mostrar faixa" = "Show shelf";
 "Ocultar faixa" = "Hide shelf";
+"Arraste para mover a faixa" = "Drag to move the shelf";
+"Voltar ao topo central" = "Move to Top Center";
 "Manter painel aberto" = "Keep panel open";
 "Modo privado" = "Private mode";
 "Mostrar resolvidas" = "Show resolved sessions";

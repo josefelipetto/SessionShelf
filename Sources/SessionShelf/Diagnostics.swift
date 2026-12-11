@@ -33,6 +33,7 @@ func diagnose() -> Int32 {
 
 @MainActor
 func renderDemo(to folder: URL) throws {
+    try checkPanelDrag()
     let store = Store(demo: true)
     func snapshot(_ name: String) throws {
         let size = store.expanded ? ShelfView.large : ShelfView.small
@@ -117,4 +118,66 @@ func renderDemo(to folder: URL) throws {
         store.language = language
         try snapshot("busy-" + language.rawValue)
     }
+}
+
+/// Deliver local AppKit events to the real grip without displaying a window,
+/// moving the user's pointer or writing to the installed app's preferences.
+@MainActor
+private func checkPanelDrag() throws {
+    let suite = "SessionShelf.checks." + UUID().uuidString
+    guard let defaults = UserDefaults(suiteName: suite), let primary = NSScreen.screens.first else {
+        throw CocoaError(.fileReadUnknown)
+    }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    for expanded in [false, true] {
+        let store = Store(demo: true)
+        store.setExpanded(expanded)
+        let size = expanded ? ShelfView.large : ShelfView.small
+        let panel = ShelfPanel(defaults: defaults)
+        let host = NSHostingView(rootView: ShelfView(store: store).onHover { _ in })
+        host.sizingOptions = []
+        panel.contentView = host
+        panel.place(size: size)
+        host.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
+        let initial = panel.frame
+        let grab = NSPoint(x: expanded ? 22 : 20, y: size.height - (expanded ? 21 : 18))
+        let start = panel.convertPoint(toScreen: grab)
+        precondition(!(host.hitTest(NSPoint(x: 65, y: grab.y)) is ShelfDragRegion.Region))
+        precondition(!(host.hitTest(NSPoint(x: size.width - 20, y: grab.y)) is ShelfDragRegion.Region))
+        func send(_ type: NSEvent.EventType, at point: NSPoint) throws {
+            guard let event = NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: point),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
+            else { throw CocoaError(.coderInvalidValue) }
+            panel.sendEvent(event)
+        }
+        try send(.leftMouseDown, at: start)
+        precondition(panel.isDragging, "A alça não recebeu o clique")
+        try send(.leftMouseUp, at: start)
+        precondition(!panel.isDragging && panel.frame == initial && defaults.data(forKey: "shelfPosition") == nil)
+        try send(.leftMouseDown, at: start)
+        try send(.leftMouseDragged, at: NSPoint(x: start.x - 30, y: start.y - 60))
+        precondition(panel.frame == initial.offsetBy(dx: -30, dy: -60))
+        panel.place(size: expanded ? ShelfView.small : ShelfView.large)
+        precondition(panel.frame.size == size && defaults.data(forKey: "shelfPosition") == nil)
+        let target = NSScreen.screens.last ?? primary
+        let bounds = target.visibleFrame
+        let destination = NSPoint(x: bounds.minX + 75, y: bounds.minY + 120)
+        let end = NSPoint(x: destination.x + grab.x, y: destination.y + grab.y)
+        try send(.leftMouseDragged, at: end)
+        try send(.leftMouseUp, at: end)
+        precondition(!panel.isDragging && panel.screenID == target.shelfID && panel.frame.origin == destination)
+
+        let restored = ShelfPanel(defaults: defaults)
+        restored.place(size: expanded ? ShelfView.small : ShelfView.large)
+        precondition(bounds.contains(restored.frame))
+        restored.place(size: size)
+        precondition(restored.frame == panel.frame)
+        restored.resetPosition()
+        restored.place(size: size)
+        precondition(abs(restored.frame.midX - bounds.midX) <= 0.5 && restored.frame.maxY == bounds.maxY - 4)
+        restored.screenID = 0
+    }
+    print("OK · Arraste, troca de tela e restauração nos dois tamanhos")
 }

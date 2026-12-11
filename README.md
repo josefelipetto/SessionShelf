@@ -1,6 +1,6 @@
 # SessionShelf
 
-Uma faixa no topo do Mac para acompanhar o que o Claude Code e o Codex estão fazendo e o que ficou para você resolver.
+Uma faixa flutuante no Mac para acompanhar o que o Claude Code e o Codex estão fazendo e o que ficou para você resolver.
 
 ![Faixa expandida com dados fictícios](docs/expanded.png)
 
@@ -8,11 +8,17 @@ A faixa ocupa 36 pontos quando recolhida. Passe o mouse para ler a última mensa
 
 ![Faixa compacta com o total de pendências e as sessões em processamento](docs/compact.png)
 
-## Idioma e monitor
+## Posição e monitor
+
+Arraste pelos **seis pontos à esquerda** da faixa, aberta ou recolhida. Solte no lugar desejado, inclusive em outro monitor. A faixa salva a posição e a tela automaticamente. Ao abrir, recolher ou mudar a resolução, ela mantém a posição proporcional na área útil da tela.
+
+Se você desconectar o monitor escolhido, a faixa aparece na tela principal e volta ao monitor anterior quando ele estiver disponível. Para trocar de tela pelo menu, use **⋯ → Tela**. Para centralizar a faixa no alto do monitor atual, use **⋯ → Voltar ao topo central** ou **Move to Top Center** em inglês.
+
+## Idioma
 
 Em **⋯ → Idioma**, escolha **Seguir o sistema**, **Português**, **English** ou **Español**. Em inglês o menu se chama **Language**. A troca é imediata e a escolha fica salva. Na seleção automática, o app usa o primeiro idioma compatível da lista do macOS e recorre ao inglês se a lista não tiver nenhum dos três.
 
-Títulos, mensagens e etiquetas escritas por você mantêm o idioma original. A opção **Tela** permite escolher o monitor quando há mais de um. A faixa permanece centralizada no alto do monitor. O alfinete mantém os cartões visíveis.
+Títulos, mensagens e etiquetas escritas por você mantêm o idioma original.
 
 ## Onde funciona
 
@@ -38,7 +44,7 @@ O instalador gera o ícone, assina localmente o pacote e abre `~/Applications/Se
 
 - `make run` abre a compilação de produção em `build/` sem instalar.
 - `make diagnose` lê as últimas 24 horas e informa apenas contagens, estados, registro dos links e tempo de leitura. Não abre conversas.
-- `make test` usa bancos e transcrições sintéticos, testa a fila e os roteadores, compila os AppleScripts e renderiza a interface com exemplos fictícios. Não precisa de XCTest ou do Xcode completo.
+- `make test` usa bancos e transcrições sintéticos, testa a fila e os roteadores, compila os AppleScripts e renderiza a interface com exemplos fictícios. Também simula o arraste e a restauração da posição em um painel oculto, com preferências isoladas. Não precisa de XCTest ou do Xcode completo.
 - `make demo` gera prévias em `.build/previews/`. Não usa dados reais.
 
 ## Usar no dia a dia
@@ -75,7 +81,7 @@ Os leitores consultam os registros locais a cada dois segundos, em uma fila sepa
 
 - Codex usa os bancos locais em `~/.codex/` e, para históricos antigos, os últimos 512 KiB do arquivo de sessão.
 - Claude usa os registros de `~/Library/Application Support/Claude/claude-code-sessions`, os processos em `~/.claude/sessions` e os últimos 256 KiB das transcrições principais em `~/.claude/projects`.
-- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda identificadores, grupos, prioridades, etiquetas, marcações e um hash de revisão. As etiquetas ficam em texto simples neste Mac. Preferências de idioma, ordenação, monitor e privacidade ficam em UserDefaults. Conversas e caminhos de projeto não são copiados para o arquivo de decisões.
+- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda identificadores, grupos, prioridades, etiquetas, marcações e um hash de revisão. As etiquetas ficam em texto simples neste Mac. Preferências de idioma, ordenação, posição, monitor e privacidade ficam em UserDefaults. Conversas e caminhos de projeto não são copiados para o arquivo de decisões.
 
 Esses formatos internos podem mudar. O estado é inferido a partir dos registros disponíveis. Uma aprovação que existe apenas na memória do cliente pode não aparecer. Uma pergunta em texto comum pode aparecer como revisão. A fila não representa o histórico inteiro de chats comuns do Claude ou do ChatGPT, tarefas exclusivamente remotas ou diretórios de configuração personalizados.
 

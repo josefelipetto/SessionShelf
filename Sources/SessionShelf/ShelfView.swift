@@ -28,7 +28,8 @@ extension Stage {
 
 struct ShelfView: View {
     @ObservedObject var store: Store
-    static let small = NSSize(width: 424, height: 36)
+    var compactGripHover: (Bool) -> Void = { _ in }
+    static let small = NSSize(width: 446, height: 36)
     static let large = NSSize(width: 748, height: 278)
     let cellRadius: CGFloat = 12
     private let panel = Color(red: 0.086, green: 0.094, blue: 0.128)
@@ -114,8 +115,31 @@ struct ShelfView: View {
             .joined(separator: " · ")
     }
 
+    private var grip: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<2, id: \.self) { _ in
+                VStack(spacing: 3) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        Circle().frame(width: 2.5, height: 2.5)
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.white.opacity(0.53))
+        .frame(width: 20, height: 30)
+        .overlay { ShelfDragRegion() }
+        .help(L("Arraste para mover a faixa"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("Arraste para mover a faixa"))
+    }
+
+    private var dragSpace: some View {
+        Spacer(minLength: 0).frame(height: 30).overlay { ShelfDragRegion() }.layoutPriority(-1)
+    }
+
     private var compact: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
+            grip.onHover(perform: compactGripHover)
             Button { store.setExpanded(true) } label: {
                 if let area = store.area {
                     Label("\(area.label) · \(store.pending)", systemImage: "line.3.horizontal.decrease.circle")
@@ -146,25 +170,26 @@ struct ShelfView: View {
                 .accessibilityLabel(summary(row))
             }
             if store.rows.count > compactLimit {
-                Text("+\(store.rows.count - compactLimit)").font(.system(size: 11)).foregroundStyle(quiet)
+                Text("+\(store.rows.count - compactLimit)").font(.system(size: 11)).foregroundStyle(quiet).fixedSize()
             }
-            Spacer(minLength: 0)
+            dragSpace
             icon("chevron.down", L("Expandir e fixar")) { store.togglePin() }
         }.frame(height: Self.small.height)
     }
 
     private var header: some View {
         HStack(spacing: 7) {
+            grip
             count
             processing
-            Spacer(minLength: 0)
+            dragSpace
             HStack(spacing: 2) {
                 filter(L("Todas"), nil)
                 filter(L("Trabalho"), .work)
                 filter(L("Pessoal"), .personal)
                 if store.hasOther || store.area == .other { filter(L("Outras"), .other) }
             }.padding(2).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
-            Spacer(minLength: 0)
+            dragSpace
             Menu {
                 Section(L("Ordenar por")) {
                     ForEach(ShelfSort.allCases, id: \.self) { order in
@@ -180,7 +205,7 @@ struct ShelfView: View {
                 .help(L("Ordenar por") + " · " + store.sort.label).accessibilityLabel(L("Ordenação") + " · " + store.sort.label)
             if store.pages > 1 {
                 icon("chevron.left", L("Página anterior")) { store.changePage(-1) }.disabled(store.page == 0)
-                Text("\(store.page + 1)/\(store.pages)").monospacedDigit().font(.system(size: 11)).foregroundStyle(quiet)
+                Text("\(store.page + 1)/\(store.pages)").monospacedDigit().font(.system(size: 11)).foregroundStyle(quiet).fixedSize()
                 icon("chevron.right", L("Próxima página")) { store.changePage(1) }.disabled(store.page == store.pages - 1)
             }
             icon(store.privacy ? "eye.slash.fill" : "eye", L("Ocultar ou mostrar títulos e mensagens")) { store.privacy.toggle() }

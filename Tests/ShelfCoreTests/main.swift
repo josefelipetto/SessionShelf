@@ -12,6 +12,7 @@ func check(_ condition: Bool, _ message: String) throws {
 do {
     try testLocalization()
     try testShelf()
+    try testShelfPosition()
     try testTitles()
     try testClaudeReader()
     try testCodexReader()
