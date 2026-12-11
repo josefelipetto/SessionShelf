@@ -1,14 +1,20 @@
 # SessionShelf
 
-**See which Claude Code and Codex sessions need you, right on your Mac.**
+> **Just because your agent is done doesn’t mean you are.** SessionShelf keeps track of what still needs your attention.
 
-SessionShelf is a floating macOS panel for desktop and terminal sessions. It shows which agents are running, which have finished, and which are waiting for a reply. Hover to read the last message, then click a card to jump back in.
+SessionShelf brings your Claude Code and Codex sessions from desktop apps and terminals into one floating panel on your Mac. See what’s running, who’s waiting for a reply, and what’s ready for review. It reads local activity without installing hooks or changing your agent settings.
 
 [Install](#install) · [Try it in two minutes](#try-it-in-two-minutes) · [Report a problem](https://github.com/josefelipetto/SessionShelf/issues/new) · [Português](README.pt-BR.md)
 
 <img src="docs/expanded-en.png" width="748" alt="An urgent Claude Code question about rate limits, a Codex review and two running tasks. The selected card shows the last message and available actions.">
 
-The compact shelf keeps pending decisions separate from work still in progress. Click the running count to see only active sessions.
+## Read now, follow up later
+
+Codex flags a bug in PR #482. You open the review, then switch to Claude Code to answer a question. **The review stays in your queue.**
+
+Choose **Mine** to keep the review on your list beyond the selected time range. Once you’ve dealt with the bug, click **Resolve**. This marks only that reply as resolved, so a new response in the same session brings the card back.
+
+The compact shelf counts pending decisions separately from running sessions. Hover to preview the latest message, then click a card to jump back in.
 
 <img src="docs/compact-en.png" width="446" alt="Compact shelf showing pending and running counts, priority dots and session shortcuts.">
 
@@ -16,7 +22,7 @@ The compact shelf keeps pending decisions separate from work still in progress. 
 
 You’ll need macOS 14 or later, Apple’s Command Line Tools with Swift 5.10 or later, and at least one local Claude Code or Codex session to see real activity. If you need the developer tools, run `xcode-select --install` in Terminal and finish the installer first.
 
-With GitHub access to this repository, run these commands in Terminal.
+Run these commands in Terminal to build and install SessionShelf.
 
 ```sh
 git clone https://github.com/josefelipetto/SessionShelf.git

@@ -1,12 +1,20 @@
 # SessionShelf
 
-[English](README.md) · **Português (Brasil)**
+> **O agente terminar uma tarefa não significa que você terminou de lidar com ela.** O SessionShelf cuida dessa diferença.
 
-O SessionShelf reúne as sessões locais do Claude Code e do Codex em uma faixa flutuante no Mac. Veja quem está processando uma tarefa, quem aguarda sua resposta e o que já está pronto para revisar. Passe o mouse sobre um cartão para ler a última mensagem disponível e clique para voltar à sessão.
+O SessionShelf reúne as sessões do Claude Code e do Codex, tanto dos aplicativos quanto do terminal, em uma faixa flutuante no Mac. Veja o que está em andamento, quem aguarda sua resposta e o que já está pronto para revisar. O app lê os registros locais sem instalar *hooks* nem alterar as configurações dos agentes.
+
+[Instalar no Mac](#instalar-no-mac) · [Primeiro teste](#primeiro-teste) · [Relatar um problema](https://github.com/josefelipetto/SessionShelf/issues/new) · [English](README.md)
 
 ![Painel com quatro sessões fictícias. Uma aguarda resposta, outra está pronta para revisão, uma está processando e outra está em pausa.](docs/expanded.png)
 
-Recolhida, a faixa tem 36 pontos de altura. O contador de pendências fica separado do contador de sessões em processamento.
+## Leia agora, resolva depois
+
+O Codex encontrou um bug na PR #482. Você abre a revisão e, logo em seguida, troca de janela para responder a uma pergunta do Claude Code. **A revisão continua na sua fila.**
+
+Marque **Comigo** para manter a revisão na lista mesmo depois do período selecionado. Quando corrigir o bug, clique em **Resolver**. A marcação vale só para aquela resposta. Se o agente responder de novo na mesma sessão, o cartão volta à fila.
+
+Mesmo recolhida, a faixa mostra separadamente quantas pendências você tem e quantos agentes ainda estão trabalhando. Passe o mouse sobre um cartão para ler a última mensagem e clique para voltar à sessão.
 
 ![Faixa compacta com duas pendências e uma sessão em processamento](docs/compact.png)
 
