@@ -14,9 +14,12 @@ func testShelf() throws {
     try check(original.message == "Private message", "Normalização")
     try check(q.stage(original) == .review && q.group(original) == .personal, "Classificação inicial")
     try check(q.rows([original, original]).count == 1, "Duplicatas")
-    q.apply(.take, to: original)
+    q.apply(.setFavorite(true), to: original)
     try check(q.retaining(.codex) == [uuid] && q.retaining(.claude).isEmpty, "Retenção independente")
-    try check(q.stage(original) == .mine && q.stage(updated) == .mine, "Retenção entre turnos")
+    try check(q.stage(original) == .review && q.rows([updated]).first?.isFavorite == true,
+              "Favorito entre turnos mantém o estado da sessão")
+    try check(q.stage(sample(.idle)) == .idle && !q.stage(sample(.running)).pending,
+              "Favoritar uma sessão pausada ou processando não gera pendência")
     try check(q.stage(sample(.waiting)) == .waiting, "Uma pergunta explícita tem prioridade")
     q.apply(.assign(.work), to: original)
     try check(q.group(original) == .work && q.rows([original], group: .personal).isEmpty, "Filtro por grupo")
@@ -33,6 +36,8 @@ func testShelf() throws {
     let copy = try QueueState.load(file)
     try check(copy == q, "Persistência")
     q.apply(.reopen, to: original)
+    try check(q.rows([original]).first?.isFavorite == true, "Fechar e reabrir preserva o favorito")
+    q.apply(.setFavorite(false), to: original)
     try check(q.stage(original) == .review, "Reabertura")
     let claude = sample(.waiting, "a", .claude, id: "local_" + uuid)
     try check(q.rows([original, claude]).first?.id == claude.id, "Prioridade de pergunta")
@@ -41,8 +46,31 @@ func testShelf() throws {
     let legacy = try JSONDecoder().decode(QueueState.self, from: Data(oldJSON.utf8))
     let old = sample(id: "old")
     let oldRow = legacy.rows([old]).first
-    try check(oldRow?.mine == true && oldRow?.group == .work && oldRow?.priority == .normal &&
+    try check(oldRow?.isFavorite == true && oldRow?.stage == .review && oldRow?.group == .work && oldRow?.priority == .normal &&
               oldRow?.tags.isEmpty == true && legacy.records[old.id]?.resolution == "previous", "Migrar fila anterior")
+    // Closing a turn is local and applies to its exact status and revision.
+    let running = sample(.running, "work-in-progress")
+    let finished = sample(.review, "work-in-progress")
+    var closed = QueueState()
+    closed.apply(.resolve, to: running)
+    closed.apply(.resolve, to: running)
+    closed.apply(.setFavorite(true), to: running)
+    try check(closed.rows([running]).isEmpty && closed.stage(running) == .resolved,
+              "Ocultar revisão em andamento sem reabri-la ao favoritar")
+    try closed.save(file)
+    let savedClose = try QueueState.load(file)
+    try check(savedClose.stage(running) == .resolved && savedClose.retaining(.codex) == [uuid],
+              "A preferência e o fechamento sobrevivem à reinicialização")
+    try check(savedClose.rows([sample(.running, "more-progress")]).first?.stage == .running &&
+              savedClose.rows([finished]).first?.isFavorite == true && savedClose.stage(finished) == .review,
+              "Nova revisão ou mudança de estado faz a sessão reaparecer")
+    closed.apply(.setFavorite(false), to: running)
+    try check(closed.rows([running]).isEmpty && closed.retaining(.codex).isEmpty,
+              "Desfavoritar não reabre a sessão")
+    closed.apply(.reopen, to: running)
+    try check(closed.stage(running) == .running && closed.records[running.id] == nil,
+              "Reabrir recupera o processo em andamento")
+
     var labels = QueueState()
     let latest = Session(provider: .claude, externalID: "local_next", title: "Test", directory: "/Work",
                          message: "Text", status: .running, updatedAt: Date(timeIntervalSince1970: 100), revision: "new")
@@ -59,6 +87,18 @@ func testShelf() throws {
               "Ordenar pela primeira etiqueta, deixar sem etiqueta no fim")
     try check(labels.rows(all, sort: .recent).first?.id == latest.id, "Ordenar por horário do último evento")
     try check(labels.rows(all).first?.tags == ["PR", "QA", "Uma coisa"], "Normalizar etiquetas sem duplicá-las")
+    labels.apply(.setFavorite(true), to: high)
+    for sort in ShelfSort.allCases {
+        let favoriteRows = labels.rows(all, sort: sort)
+        try check(favoriteRows.first?.id == high.id && favoriteRows.first?.stage == .idle,
+                  "Favorito acima de outros cartões em cada ordenação")
+    }
+    labels.apply(.resolve, to: high)
+    try check(!labels.rows(all).contains(where: { $0.id == high.id }) &&
+              labels.rows(all, showResolved: true).first?.id == high.id,
+              "Um favorito fechado aparece apenas no histórico e mantém a estrela")
+    labels.apply(.setFavorite(false), to: high)
+    labels.apply(.reopen, to: high)
     labels.apply(.resolve, to: original)
     try check(labels.rows(all, showResolved: true).last?.id == original.id, "Resolvidas por último")
     try labels.save(file)

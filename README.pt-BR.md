@@ -6,7 +6,7 @@ O SessionShelf reúne as sessões do Claude Code e do Codex, tanto dos aplicativ
 
 [Instalar no Mac](#instalar-no-mac) · [Primeiro teste](#primeiro-teste) · [Relatar um problema](https://github.com/josefelipetto/SessionShelf/issues/new) · [English](README.md)
 
-[![Codex e Claude Code trabalham em paralelo. A revisão de uma PR fica pendente até você clicar em Resolver.](docs/session-shelf-pt.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4)
+[![Codex e Claude Code trabalham em paralelo. A revisão de uma PR fica pendente até você clicar em Fechar.](docs/session-shelf-pt.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4)
 
 *Sessões fictícias* · [Ver demonstração (15 s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4) · [Captura de tela](docs/expanded.png)
 
@@ -14,7 +14,7 @@ O SessionShelf reúne as sessões do Claude Code e do Codex, tanto dos aplicativ
 
 O Codex encontrou um bug na PR #482. Você abre a revisão e, logo em seguida, troca de janela para responder a uma pergunta do Claude Code. **A revisão continua na sua fila.**
 
-Marque **Comigo** para manter a revisão na lista mesmo depois do período selecionado. Quando corrigir o bug, clique em **Resolver**. A marcação vale só para aquela resposta. Se o agente responder de novo na mesma sessão, o cartão volta à fila.
+Clique na **estrela** para manter a sessão no início da fila, mesmo depois do período selecionado. Quando corrigir o bug, clique em **Fechar** para tirar o cartão da faixa. A conversa continua aberta no agente. Na próxima resposta, o cartão volta com a estrela.
 
 Mesmo recolhida, a faixa mostra separadamente quantas pendências você tem e quantos agentes ainda estão trabalhando. Passe o mouse sobre um cartão para ler a última mensagem e clique para voltar à sessão.
 
@@ -54,7 +54,7 @@ Se o macOS não confirmar a alteração, clique em **Abrir Itens de Início** no
 
 1. Inicie uma tarefa no Claude Code ou no Codex. Se puder, deixe outra sessão aberta no mesmo projeto para conferir se o clique leva à conversa certa.
 2. Passe o mouse sobre a faixa e use o alfinete para manter o painel aberto. Observe a mudança de **Processando** para **Responder** ou **Revisar**.
-3. Clique em um cartão. Volte à faixa e escolha **Resolver**. Uma nova resposta na mesma sessão deve voltar à fila.
+3. Clique em um cartão. Volte à faixa e escolha **Fechar**. Para trazê-lo de volta, use **⋯ → Mostrar fechadas** e clique em **Reabrir**. Uma nova resposta do agente também traz o cartão de volta.
 4. Se nada aparecer, confira o filtro **Todas** e o período em **⋯ → Atividade recente**. O padrão é de 24 horas. Também há opções de 8 horas, 3 dias e 7 dias.
 
 Na primeira abertura, respostas anteriores dentro do período selecionado também entram na fila. Abrir uma conversa mantém a pendência até você decidir o que fazer com ela.
@@ -71,21 +71,27 @@ Antes de compartilhar uma captura, ative o **Modo privado** pelo ícone do olho 
 | --- | --- |
 | **Responder** | O app detectou uma pergunta ou um pedido de aprovação. |
 | **Falhou** | O turno terminou com erro. Abra a sessão para conferir. |
-| **Revisar** | O agente terminou uma resposta e você ainda não a marcou como resolvida. |
-| **Comigo** | Você escolheu manter a sessão na fila além do período selecionado, enquanto ela estiver disponível na origem. |
+| **Revisar** | O agente terminou uma resposta que continua na sua fila. |
 | **Processando** | O agente continua trabalhando. |
 | **Em pausa** | A sessão está parada, sem resultado novo para revisar. |
 
 **Processando** e **Em pausa** ficam fora da contagem de pendências. Clique no contador verde para ver todas as sessões em processamento do grupo selecionado, inclusive as de outras páginas. O filtro sai quando você recolhe o painel ou quando a última execução termina.
 
-Use **Comigo** para guardar um acompanhamento. Se o agente voltar a trabalhar ou fizer uma pergunta, o cartão mostra o estado atual e mantém a marcação. **Resolver** encerra a pendência local da resposta atual. Para desfazer, ative **⋯ → Mostrar resolvidas** e clique em **Reabrir**.
+Clique na estrela de um cartão para favoritar a sessão. Os favoritos aparecem primeiro em qualquer ordenação e continuam mostrando o estado atual do agente. Clique na estrela novamente para remover a sessão dos favoritos.
 
 ### Organizar sessões
 
 - Use os filtros **Trabalho** e **Pessoal** para ver as sessões de cada grupo.
-- Para definir a **prioridade**, use a bandeira ou o botão direito e escolha **Urgente**, **Alta**, **Normal** ou **Baixa**. Toda sessão começa em Normal. A escolha vale para os próximos turnos.
-- Em **Etiquetas**, digite os nomes separados por vírgulas, como `PR, Backend`. Salve o campo vazio para removê-las. O modo privado oculta as etiquetas e desativa a edição delas.
-- O botão **↑↓** permite ordenar por prioridade, primeira etiqueta em ordem alfabética, estado ou atividade recente. A escolha fica salva. Por padrão, a prioridade vem primeiro, com desempate por estado e atividade recente. As resolvidas ficam no fim.
+- Clique com o botão direito no cartão para escolher a **Prioridade** ou **Editar etiquetas…**. A prioridade padrão é **Normal**. Separe as etiquetas por vírgulas, como `PR, Backend`. Salve o campo vazio para removê-las.
+- O botão **↑↓** ordena as sessões por prioridade, primeira etiqueta em ordem alfabética, estado ou atividade recente. A escolha fica salva.
+- Em **⋯ → Sessões por página**, escolha de 1 a 12 cartões na mesma linha. O padrão é quatro. O painel lembra a escolha e permite rolagem horizontal quando faltar espaço.
+
+<details>
+<summary>Veja doze sessões lado a lado</summary>
+
+<img src="docs/page-12-pt.png" width="1200" alt="Doze cartões do Claude Code e do Codex na mesma linha, com os detalhes da sessão selecionada abaixo.">
+
+</details>
 
 ### Grupos por pasta
 

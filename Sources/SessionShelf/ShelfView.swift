@@ -6,7 +6,6 @@ extension Stage {
         switch self {
         case .waiting: return Color(red: 1, green: 0.71, blue: 0.32)
         case .failed: return Color(red: 1, green: 0.46, blue: 0.49)
-        case .mine: return Color(red: 0.88, green: 0.66, blue: 1)
         case .review: return Color(red: 0.68, green: 0.73, blue: 1)
         case .running: return Color(red: 0.37, green: 0.86, blue: 0.82)
         case .idle: return .white.opacity(0.65)
@@ -17,7 +16,6 @@ extension Stage {
         switch self {
         case .waiting: return "questionmark.bubble.fill"
         case .failed: return "exclamationmark.triangle.fill"
-        case .mine: return "bookmark.fill"
         case .review: return "text.badge.checkmark"
         case .running: return "arrow.triangle.2.circlepath"
         case .idle: return "pause.circle"
@@ -36,7 +34,7 @@ struct ShelfView: View {
     private let quiet = Color.white.opacity(0.67)
 
     var body: some View {
-        let size = store.expanded ? Self.large : Self.small
+        let size = store.expanded ? store.expandedSize : Self.small
         VStack(spacing: 0) {
             if store.expanded {
                 header.frame(height: 42)
@@ -111,7 +109,9 @@ struct ShelfView: View {
 
     private func summary(_ row: Row) -> String {
         let tags = store.privacy ? [] : row.tags
-        return ([displayTitle(row), row.stage.label, row.session.provider.name, row.priority.label] + tags)
+        let priority = row.priority == .normal ? [] : [row.priority.label]
+        let favorite = row.isFavorite ? [L("Favorita")] : []
+        return ([displayTitle(row), row.stage.label, row.session.provider.name, age(row.session.updatedAt, now: .now)] + favorite + priority + tags)
             .joined(separator: " · ")
     }
 
@@ -166,6 +166,7 @@ struct ShelfView: View {
                             }
                         }
                 }
+                .contextMenu { context(row) }
                 .help(summary(row))
                 .accessibilityLabel(summary(row))
             }
@@ -239,44 +240,95 @@ struct ShelfView: View {
     }
 
     private var cards: some View {
-        HStack(spacing: 8) {
-            ForEach(store.cards) { row in
-                let active = store.selection?.id == row.id
-                let color = row.stage.color
-                Button { store.open(row) } label: {
-                    VStack(alignment: .leading, spacing: 5) {
+        GeometryReader { space in
+            let gap: CGFloat = 8
+            let slots = max(1, min(store.pageSize, store.rows.count))
+            let width = max(108, floor((space.size.width - CGFloat(slots - 1) * gap) / CGFloat(slots)))
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal) {
+                    HStack(spacing: gap) {
+                        ForEach(store.cards) { row in
+                            card(row, dense: width < 150)
+                                .frame(width: width, height: space.size.height)
+                                .id(row.id)
+                        }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onChange(of: store.page) {
+                    if let first = store.cards.first { scroll.scrollTo(first.id, anchor: .leading) }
+                }
+            }
+        }
+    }
+
+    private func card(_ row: Row, dense: Bool) -> some View {
+        let active = store.selection?.id == row.id
+        let color = row.stage.color
+        let padding: CGFloat = dense ? 8 : 10
+        let favoriteAction = row.isFavorite ? L("Remover dos favoritos") : L("Adicionar aos favoritos")
+        return ZStack {
+            Button { store.open(row) } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    ViewThatFits(in: .horizontal) {
                         HStack(spacing: 5) {
                             if row.stage == .running { ProcessingMark() }
                             else { Image(systemName: row.stage.symbol) }
-                            Text(row.stage.label).fontWeight(.semibold).fixedSize()
-                            Spacer(minLength: 2)
-                            if row.mine && row.stage != .mine { Image(systemName: "bookmark.fill") }
-                            TimelineView(.periodic(from: .now, by: 60)) { clock in
-                                Text(age(row.session.updatedAt, now: clock.date)).font(.system(size: 10))
-                                    .monospacedDigit().foregroundStyle(quiet)
-                            }
-                        }.foregroundStyle(color).font(.system(size: 11))
-                        Text(displayTitle(row)).font(.system(size: 13, weight: .semibold))
-                            .lineLimit(2).truncationMode(.tail).multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Spacer(minLength: 0)
-                        SessionBadges(row: row, privacy: store.privacy)
-                        HStack(spacing: 5) {
-                            Image(systemName: row.session.terminal == nil ? "macwindow" : "terminal")
-                            Text(row.session.provider.name)
-                            Spacer(minLength: 1)
-                            Image(systemName: "arrow.up.right")
-                        }.font(.system(size: 11)).foregroundStyle(quiet)
-                    }.padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .background(color.opacity(active ? 0.15 : 0.065), in: RoundedRectangle(cornerRadius: cellRadius))
-                        .overlay(RoundedRectangle(cornerRadius: cellRadius)
-                            .strokeBorder(active ? color.opacity(0.85) : .white.opacity(0.07), lineWidth: 1))
-                        .contentShape(Rectangle())
+                            Text(row.stage.label)
+                        }.fixedSize()
+                        Text(row.stage.label).lineLimit(1).minimumScaleFactor(0.9)
+                    }
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
+                    .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                    .padding(.trailing, 22)
+                    Text(displayTitle(row)).font(.system(size: 13, weight: .semibold))
+                        .lineLimit(dense ? 3 : 2).truncationMode(.tail).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 4) {
+                        if !dense { Image(systemName: row.session.terminal == nil ? "macwindow" : "terminal") }
+                        Text(row.session.provider.name).lineLimit(1)
+                        if !dense { Spacer(minLength: 2); timestamp(row) }
+                    }.font(.system(size: 11)).foregroundStyle(quiet)
+                        .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
+                        .padding(.trailing, 19)
                 }
-                .onHover { inside in if inside { store.select(row) } }
-                .contextMenu { context(row) }
-                .accessibilityLabel(summary(row))
+                .padding(padding).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .contentShape(Rectangle())
             }
+            .accessibilityLabel(summary(row))
+            .help(summary(row))
+        }
+        .overlay(alignment: .topTrailing) {
+            Button { store.apply(.setFavorite(!row.isFavorite), to: row) } label: {
+                Image(systemName: row.isFavorite ? "star.fill" : "star")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(row.isFavorite ? Color.yellow : quiet)
+                    .frame(width: 22, height: 22).contentShape(Rectangle())
+            }
+            .help(favoriteAction).accessibilityLabel(favoriteAction + " · " + displayTitle(row))
+            .padding(.trailing, padding - 2).padding(.top, padding - 1)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Menu { context(row) } label: {
+                Image(systemName: "ellipsis").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(quiet).frame(width: 21, height: 20)
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help(L("Opções da sessão")).accessibilityLabel(L("Opções da sessão") + " · " + displayTitle(row))
+                .padding(.trailing, padding - 2).padding(.bottom, padding - 1)
+        }
+        .background(color.opacity(active ? 0.15 : 0.065), in: RoundedRectangle(cornerRadius: cellRadius))
+        .overlay(RoundedRectangle(cornerRadius: cellRadius)
+            .strokeBorder(active ? color.opacity(0.85) : .white.opacity(0.07), lineWidth: 1)
+            .allowsHitTesting(false))
+        .onHover { inside in if inside { store.select(row) } }
+        .contextMenu { context(row) }
+    }
+
+    private func timestamp(_ row: Row) -> some View {
+        TimelineView(.periodic(from: .now, by: 60)) { clock in
+            Text(age(row.session.updatedAt, now: clock.date)).font(.system(size: 10))
+                .monospacedDigit().foregroundStyle(quiet).lineLimit(1)
         }
     }
 
@@ -291,6 +343,8 @@ struct ShelfView: View {
     private func detail(_ row: Row) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
+                Label(row.stage.label, systemImage: row.stage.symbol).foregroundStyle(row.stage.color)
+                Text("·")
                 Text(row.group.label)
                 if !store.privacy && !row.session.directory.isEmpty {
                     Text("·")
@@ -298,6 +352,10 @@ struct ShelfView: View {
                 }
                 Text("·")
                 Text(row.session.terminal == nil ? L("Aplicativo") : L("Terminal"))
+                if row.priority != .normal {
+                    Text("·")
+                    Label(row.priority.label, systemImage: row.priority.symbol).foregroundStyle(row.priority.tint)
+                }
                 if !store.privacy && !row.tags.isEmpty {
                     Text("·")
                     Text(row.tags.joined(separator: " · ")).lineLimit(1)
@@ -306,7 +364,7 @@ struct ShelfView: View {
                 Spacer(minLength: 4)
                 if store.saveError { Text(L("Erro ao ler decisões")).foregroundStyle(.orange) }
                 else if !store.errors.isEmpty { Text(warning).foregroundStyle(.orange) }
-                else if store.showResolved { Text(L("Incluindo resolvidas")) }
+                else if store.showResolved { Text(L("Incluindo fechadas")) }
             }.font(.system(size: 11, weight: .medium)).foregroundStyle(quiet).padding(.horizontal, 2)
             Text(store.notice ?? preview(row)).lineLimit(2).multilineTextAlignment(.leading)
                 .font(.system(size: 13)).lineSpacing(1)
@@ -317,36 +375,13 @@ struct ShelfView: View {
                 if row.session.resumeCommand != nil {
                     action(L("Copiar retomada"), "doc.on.doc", prominent: store.showResume) { store.copy(row) }
                 }
-                Menu { PriorityChoices(store: store, row: row) } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: row.priority == .normal ? "flag" : "flag.fill")
-                        Text(row.priority.label)
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                    }
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(row.priority.tint)
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .padding(.horizontal, 9).frame(height: 27)
-                    .background(row.priority.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel(L("Prioridade") + " · " + row.priority.label).help(L("Alterar prioridade da sessão"))
-                if !store.privacy {
-                    action(L("Etiquetas"), "tag") { store.editTags(row) }.help(L("Editar etiquetas da sessão"))
-                }
                 Spacer(minLength: 2)
                 if row.stage == .resolved {
                     action(L("Reabrir"), "arrow.uturn.backward") { store.apply(.reopen, to: row) }
                 } else {
-                    action(row.mine ? L("Tirar de Comigo") : L("Comigo"), row.mine ? "bookmark.fill" : "bookmark") {
-                        store.apply(row.mine ? .release : .take, to: row)
-                    }.help(L("Manter esta sessão na fila mesmo após o período selecionado"))
-                    if row.stage != .running {
-                        action(L("Resolver"), "checkmark") { store.apply(.resolve, to: row) }
-                            .help(L("Marcar apenas nesta fila. Uma resposta nova volta a aparecer."))
-                    }
+                    action(L("Fechar"), "xmark") { store.apply(.resolve, to: row) }
+                        .help(L("Tirar esta sessão da fila. Uma nova atividade a traz de volta."))
                 }
-                Menu { context(row) } label: { Image(systemName: "ellipsis") }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 25)
-                    .help(L("Grupo e opções da sessão")).accessibilityLabel(L("Opções da sessão"))
             }
         }.padding(.horizontal, 2)
     }
@@ -363,20 +398,32 @@ struct ShelfView: View {
     @ViewBuilder private func context(_ row: Row) -> some View {
         Button(L("Abrir sessão")) { store.open(row) }
         if row.session.resumeCommand != nil { Button(L("Copiar comando de retomada")) { store.copy(row) } }
-        PriorityChoices(store: store, row: row)
+        Button { store.apply(.setFavorite(!row.isFavorite), to: row) } label: {
+            Label(row.isFavorite ? L("Remover dos favoritos") : L("Adicionar aos favoritos"),
+                  systemImage: row.isFavorite ? "star.slash" : "star")
+        }
+        Divider()
+        Menu(L("Prioridade")) { PriorityChoices(store: store, row: row) }
         if !store.privacy {
             Button(L("Editar etiquetas…")) { store.editTags(row) }
         }
-        Divider()
-        ForEach(Area.allCases, id: \.self) { area in
-            Button { store.apply(.assign(area), to: row) } label: {
-                if row.hasManualGroup && area == row.group { Label(area.label, systemImage: "checkmark") }
-                else { Text(area.label) }
+        Menu(L("Grupo")) {
+            ForEach(Area.allCases, id: \.self) { area in
+                Button { store.apply(.assign(area), to: row) } label: {
+                    if row.hasManualGroup && area == row.group { Label(area.label, systemImage: "checkmark") }
+                    else { Text(area.label) }
+                }
+            }
+            Button { store.apply(.assign(nil), to: row) } label: {
+                if row.hasManualGroup { Text(L("Usar pasta para definir grupo")) }
+                else { Label(L("Usar pasta para definir grupo") + " · " + row.group.label, systemImage: "checkmark") }
             }
         }
-        Button { store.apply(.assign(nil), to: row) } label: {
-            if row.hasManualGroup { Text(L("Usar pasta para definir grupo")) }
-            else { Label(L("Usar pasta para definir grupo") + " · " + row.group.label, systemImage: "checkmark") }
+        Divider()
+        if row.stage == .resolved {
+            Button(L("Reabrir")) { store.apply(.reopen, to: row) }
+        } else {
+            Button(L("Fechar")) { store.apply(.resolve, to: row) }
         }
     }
 
@@ -402,7 +449,7 @@ struct ShelfView: View {
             else if store.saveError { Text(L("Não foi possível ler as decisões locais.")).foregroundStyle(.orange) }
             else { Text(L("Período de %d horas · Claude Code e Codex", store.hours)).foregroundStyle(quiet) }
             if !store.loading {
-                action(L("Todas, incluindo resolvidas"), "rectangle.stack") { store.area = nil; store.showResolved = true }
+                action(L("Todas, incluindo fechadas"), "rectangle.stack") { store.area = nil; store.showResolved = true }
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }

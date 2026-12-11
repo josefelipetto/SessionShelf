@@ -22,6 +22,10 @@ final class ShelfPanel: NSPanel {
         get { UInt32(clamping: defaults.integer(forKey: "screen")) }
         set { defaults.set(Int(newValue), forKey: "screen") }
     }
+    var placementScreen: NSScreen? {
+        let screens = NSScreen.screens
+        return screens.first(where: { $0.shelfID == screenID }) ?? screens.first
+    }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -43,11 +47,10 @@ final class ShelfPanel: NSPanel {
     }
 
     func place(size: NSSize) {
-        guard !isDragging else { return }
-        let screens = NSScreen.screens
-        guard let target = screens.first(where: { $0.shelfID == screenID }) ?? screens.first else { return }
+        guard !isDragging, let target = placementScreen else { return }
         let bounds = target.visibleFrame
-        let initial = NSRect(x: round(bounds.midX - size.width / 2), y: bounds.maxY - size.height - 4,
+        let size = NSSize(width: min(size.width, bounds.width), height: min(size.height, bounds.height))
+        let initial = NSRect(x: round(bounds.midX - size.width / 2), y: max(bounds.minY, bounds.maxY - size.height - 4),
                              width: size.width, height: size.height)
         setFrame(position?.frame(size: size, in: bounds) ?? initial, display: true, animate: false)
     }

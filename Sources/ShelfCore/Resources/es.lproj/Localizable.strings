@@ -138,3 +138,14 @@
 "Erro ao consultar o Claude" = "No se pudo consultar a Claude";
 "Falha no Codex" = "Error en Codex";
 "Não foi possível ler as sessões do Codex (SQLite %d)." = "No se pudieron leer las sesiones de Codex (SQLite %d).";
+"Favorita" = "Favorita";
+"Adicionar aos favoritos" = "Añadir a favoritos";
+"Remover dos favoritos" = "Quitar de favoritos";
+"Fechar" = "Cerrar";
+"Fechada" = "Cerrada";
+"Mostrar fechadas" = "Mostrar sesiones cerradas";
+"Incluindo fechadas" = "Incluye sesiones cerradas";
+"Todas, incluindo fechadas" = "Mostrar todas, incluidas las cerradas";
+"Tirar esta sessão da fila. Uma nova atividade a traz de volta." = "Quita esta sesión de la lista. Volverá a aparecer cuando haya actividad nueva.";
+"Sessões por página" = "Sesiones por página";
+"Grupo" = "Grupo";

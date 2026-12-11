@@ -119,7 +119,7 @@ struct DemoScenes {
     }
 
     private static func snapshot(_ store: Store, to file: URL) throws {
-        let frame = CGRect(origin: .zero, size: store.expanded ? ShelfView.large : ShelfView.small)
+        let frame = CGRect(origin: .zero, size: store.expanded ? store.expandedSize : ShelfView.small)
         let host = NSHostingView(rootView: ShelfView(store: store))
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.backgroundColor = .clear

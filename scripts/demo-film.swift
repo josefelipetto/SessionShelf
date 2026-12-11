@@ -154,7 +154,7 @@ let marks: [String: [Mark]] = Dictionary(uniqueKeysWithValues: shots.map { key, 
     let factor = CGFloat(shot.width) / area.width
     let head: CGFloat = small ? (pt ? 149.5 : 134.5) : (pt ? (["ready", "selected"].contains(key) ? 153.5 : 146.5) : 138.5)
     let body: [CGFloat] = small ? [] : key == "resolved" ? [271,515] : key == "working" ? [210,393,576] : [393,576]
-    let coords = [p(head, small ? 18 : 21)] + body.map { p($0,59) }
+    let coords = [p(head, small ? 18 : 21)] + body.map { p($0,62) }
     return (key, coords.compactMap { pos -> Mark? in
         let rect = CGRect(x: (pos.x-7)*factor, y: (pos.y-7)*factor, width: 14*factor, height: 14*factor)
         return shot.cropping(to: rect).map { Mark(center: pos, crop: $0) }
@@ -186,14 +186,14 @@ let positions: [(CGFloat, CGPoint)] = [
     (0,p(167,176)),(2.36,p(167,176)),(3.15,p(315,170)),(4.60,p(315,170)),(4.92,p(329,166)),
     (5.30,p(329,166)),(6.04,p(481,273)),(7.98,p(481,273)),(8.87,p(308,95)),
     (9.18,p(308,95)),(9.83,p(331,171)),(10.65,p(331,171)),(11.15,p(333,294)),
-    (11.97,p(699,324)),(12.55,p(699,324)),(13.18,p(552,277)),(14.35,p(552,277))
+    (11.97,p(738,324)),(12.55,p(738,324)),(13.18,p(552,277)),(14.35,p(552,277))
 ]
 let starts: [CGFloat] = [0, 2.52, 5.25, 9.0, 12.52]
 let captions = pt ? ["O Claude está esperando sua resposta.", "O Codex terminou de revisar a PR #482.",
-                     "Um clique abre a revisão no terminal.", "A revisão fica na fila até você clicar em Resolver.",
-                     "Revisão resolvida. Falta uma resposta."]
+                     "Um clique abre a revisão no terminal.", "A revisão fica na fila até você clicar em Fechar.",
+                     "Revisão fechada. Falta uma resposta."]
     : ["Claude is waiting for your answer.", "Codex finished reviewing PR #482.",
-       "One click opens the review in Terminal.", "The review stays pending until you click Resolve.",
+       "One click opens the review in Terminal.", "The review stays pending until you click Close.",
        "One review cleared. One reply to go."]
 
 func frame(_ t: CGFloat) {

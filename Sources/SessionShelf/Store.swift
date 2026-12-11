@@ -95,16 +95,17 @@ final class Store: ObservableObject {
         }
     }
 
-    let pageSize = 4
-    private let defaults = UserDefaults.standard
+    static let pageSizes = 1...12
+    @Published private var preferredPageSize = 4
+    @Published private var visibleSize = NSScreen.main?.visibleFrame.size ?? ShelfView.large
+    private let defaults: UserDefaults
     private var state = QueueState()
     private var items = [Session]()
     private var scanner = Scanner()
     private var polling = false
     private var timer: Timer?
     private let worker = DispatchQueue(label: "SessionShelf.scan", qos: .utility)
-    private let stateURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("SessionShelf/decisions.json")
+    private let stateURL: URL
     private var maySave = true
     private var feedback: DispatchWorkItem?
     private var openRequest = UUID()
@@ -117,13 +118,35 @@ final class Store: ObservableObject {
 
     var selection: Row? { rows.first { $0.id == selectedID } ?? rows.first }
     var pending: Int { rows.filter { $0.stage.pending }.count }
+    var pageSize: Int {
+        get { preferredPageSize }
+        set {
+            let size = min(Self.pageSizes.upperBound, max(Self.pageSizes.lowerBound, newValue))
+            guard preferredPageSize != size else { return }
+            preferredPageSize = size
+            if !demo { defaults.set(size, forKey: "pageSize") }
+            layoutChanged()
+        }
+    }
+    var expandedSize: NSSize {
+        // Use the fullest page so advancing to a shorter last page keeps the
+        // controls in place. Four standard cards fit the original 748pt panel.
+        let count = CGFloat(max(4, min(pageSize, rows.count)))
+        let desiredWidth = 24 + 175 * count + 8 * (count - 1)
+        return NSSize(width: min(desiredWidth, visibleSize.width),
+                      height: min(ShelfView.large.height, visibleSize.height))
+    }
     var page: Int { (rows.firstIndex { $0.id == selectedID } ?? 0) / pageSize }
     var pages: Int { max(1, (rows.count + pageSize - 1) / pageSize) }
     var cards: [Row] { Array(rows.dropFirst(page * pageSize).prefix(pageSize)) }
     var saveError: Bool { !maySave }
 
-    init(demo: Bool = false) {
+    init(demo: Bool = false, defaults: UserDefaults = .standard,
+         stateURL: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SessionShelf/decisions.json")) {
         self.demo = demo
+        self.defaults = defaults
+        self.stateURL = stateURL
         language = demo ? .pt : AppLanguage(rawValue: defaults.string(forKey: "language") ?? "") ?? .system
         Localization.language = language
         localeID = language.resolved().rawValue
@@ -139,6 +162,8 @@ final class Store: ObservableObject {
             loading = false
             rebuild()
         } else {
+            let savedSize = defaults.integer(forKey: "pageSize")
+            if Self.pageSizes.contains(savedSize) { preferredPageSize = savedSize }
             folderRules = FolderRules.load(from: defaults)
             sort = ShelfSort(rawValue: defaults.string(forKey: "sort") ?? "") ?? .priority
             privacy = defaults.bool(forKey: "privacy")
@@ -147,6 +172,10 @@ final class Store: ObservableObject {
             do { state = try QueueState.load(stateURL) }
             catch { maySave = false }
         }
+    }
+
+    func updateVisibleSize(_ size: NSSize) {
+        if size.width > 0 && size.height > 0 && size != visibleSize { visibleSize = size }
     }
 
     func refreshLanguage() {
@@ -199,6 +228,7 @@ final class Store: ObservableObject {
     }
 
     private func rebuild() {
+        let oldSize = expandedSize
         let all = state.rows(items, showResolved: true, rules: folderRules)
         let ungrouped = all.contains { $0.group == .other }
         if hasOther != ungrouped { hasOther = ungrouped }
@@ -215,6 +245,7 @@ final class Store: ObservableObject {
             showResume = false
         }
         updateBadge()
+        if expanded && expandedSize != oldSize { layoutChanged() }
     }
 
     private func selectFirst() {

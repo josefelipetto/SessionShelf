@@ -34,7 +34,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.dragChanged = { [weak self] in
             guard let self else { return }
             self.hoverJob?.cancel()
-            if !self.panel.isDragging && !self.inside() { self.hover(false) }
+            if !self.panel.isDragging {
+                self.placePanel()
+                if !self.inside() { self.hover(false) }
+            }
         }
         let shelf = ShelfView(store: store, compactGripHover: { [weak self] entered in
             guard let self else { return }
@@ -119,10 +122,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func placePanel() {
-        guard let panel else { return }
+        guard let panel, !panel.isDragging else { return }
         if store.hidden { panel.orderOut(nil); return }
         if store.expanded { overCompactGrip = false }
-        panel.place(size: store.expanded ? ShelfView.large : ShelfView.small)
+        if let screen = panel.placementScreen { store.updateVisibleSize(screen.visibleFrame.size) }
+        panel.place(size: store.expanded ? store.expandedSize : ShelfView.small)
         panel.orderFrontRegardless()
     }
 
@@ -168,8 +172,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         option(L("Manter painel aberto"), "pin", check: store.pinned)
         option(L("Voltar ao topo central"), "resetPosition")
         option(L("Modo privado"), "privacy", check: store.privacy)
-        option(L("Mostrar resolvidas"), "resolved", check: store.showResolved)
+        option(L("Mostrar fechadas"), "resolved", check: store.showResolved)
         option(L("Grupos por pasta…"), "folderRules")
+        let pageTitle = L("Sessões por página")
+        let pageItem = NSMenuItem(title: pageTitle, action: nil, keyEquivalent: "")
+        let sizes = NSMenu(title: pageTitle)
+        for value in Store.pageSizes {
+            let item = sizes.addItem(withTitle: String(value), action: #selector(choose(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = "pageSize"
+            item.tag = value
+            item.state = value == store.pageSize ? .on : .off
+        }
+        pageItem.submenu = sizes
+        menu.addItem(pageItem)
         menu.addItem(languageMenuItem())
         let login = SMAppService.mainApp.status
         let loginTitle = login == .requiresApproval ? L("Abrir ao iniciar sessão (requer aprovação)…") : L("Abrir ao iniciar sessão")
@@ -250,6 +266,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.togglePin()
         case "privacy": store.privacy.toggle()
         case "resolved": store.showResolved.toggle()
+        case "pageSize": store.pageSize = item.tag
         case "folderRules": DispatchQueue.main.async { [weak self] in self?.editFolderRules() }
         case "login":
             let enable = item.state != .on

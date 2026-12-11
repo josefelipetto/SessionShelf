@@ -6,7 +6,7 @@ SessionShelf brings your Claude Code and Codex sessions from desktop apps and te
 
 [Install](#install) · [Try it in two minutes](#try-it-in-two-minutes) · [Report a problem](https://github.com/josefelipetto/SessionShelf/issues/new) · [Português](README.pt-BR.md)
 
-[![Codex and Claude Code run side by side. A pull request review stays pending until you click Resolve.](docs/session-shelf.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4)
+[![Codex and Claude Code run side by side. A pull request review stays pending until you click Close.](docs/session-shelf.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4)
 
 *Fictional sessions* · [Watch the demo (15s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4) · [Screenshot](docs/expanded-en.png)
 
@@ -14,7 +14,7 @@ SessionShelf brings your Claude Code and Codex sessions from desktop apps and te
 
 Codex flags a bug in PR #482. You open the review, then switch to Claude Code to answer a question. **The review stays in your queue.**
 
-Choose **Mine** to keep the review on your list beyond the selected time range. Once you’ve dealt with the bug, click **Resolve**. This marks only that reply as resolved, so a new response in the same session brings the card back.
+Click the **star** to keep that session at the front, even beyond the selected time range. When you’ve dealt with the bug, click **Close** to take the card off the shelf. The conversation stays open in your agent. Its next reply brings the card back with its star.
 
 The compact shelf counts pending decisions separately from running sessions. Hover to preview the latest message, then click a card to jump back in.
 
@@ -52,7 +52,7 @@ If macOS can’t confirm the change, click **Open Login Items** in the alert. Un
 
 1. Start a small task in Codex or Claude Code. Look for **Running** on the shelf. Local activity refreshes every two seconds.
 2. Hover over the shelf. When the agent finishes, check the preview, then click its card. Did you land in the right conversation or terminal tab?
-3. Give a session **Urgent** priority, add a tag like `QA`, and try sorting with **↑↓**. Click **Resolve** when you’re done. The next response brings the session back.
+3. Star a session, then right-click its card to set **Priority** or choose **Edit tags…**. Click **Close** when you’re done. To bring it back yourself, choose **⋯ → Show closed sessions**, then **Reopen**.
 4. Drag the six dots on the left to another spot or display. Quit and reopen SessionShelf to check that it remembers the position.
 
 [Share feedback or report a bug](https://github.com/josefelipetto/SessionShelf/issues/new). Please include your macOS version, the agent, the desktop app or terminal you used, and what you expected to happen. Remove private messages, project paths and session IDs before sharing screenshots or logs.
@@ -62,14 +62,19 @@ If macOS can’t confirm the change, click **Open Login Items** in the alert. Un
 | Goal | How |
 | --- | --- |
 | Find the next decision | **Reply** flags a detected question or approval. **Review** means a response is ready. **Failed** marks a turn that ended with an error. |
-| Keep track of follow-ups | **Mine** keeps a session in the queue beyond the selected time range. **Show resolved** lets you reopen a decision. Opening a card alone keeps it pending. |
-| Organize a busy queue | Filter by Work or Personal. Choose Urgent, High, Normal or Low. Add comma-separated tags. Sort by priority, first tag, status or recent activity. |
+| Keep track of follow-ups | Starred sessions come first in every sort order and keep their live status. Click the star again to remove a favorite. |
+| Organize a busy queue | Filter by Work or Personal. Right-click a card to edit tags or priority. Use **↑↓** to sort by priority, first tag, status or recent activity. |
+| See more sessions side by side | Choose **⋯ → Sessions per Page** to show 1–12 cards in a single row. The default is four. The shelf remembers your choice and scrolls horizontally when space is tight. |
 | Present your screen | Click the eye for **Private mode** to hide titles, project folders, messages and tags. Status and priority remain visible. |
 | Arrange the shelf | Pin it open, drag it between displays or select **⋯ → Move to Top Center**. The menu also lets you choose a time range from eight hours to seven days. |
 | Choose a language | SessionShelf follows the first supported system language. Switch instantly between English, Portuguese and Spanish under **⋯ → Language**. Messages stay in their original language. |
 
 <details>
-<summary>See the running filter and private mode</summary>
+<summary>See twelve sessions side by side, the running filter and private mode</summary>
+
+### Twelve sessions per page
+
+<img src="docs/page-12-en.png" width="1200" alt="Twelve Claude Code and Codex cards on one horizontal shelf, with the selected session’s details underneath.">
 
 ### Running sessions
 

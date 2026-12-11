@@ -45,43 +45,10 @@ struct PriorityChoices: View {
     let row: Row
 
     var body: some View {
-        Section(L("Prioridade")) {
-            ForEach(Priority.allCases, id: \.self) { priority in
-                Button { store.apply(.priority(priority), to: row) } label: {
-                    Label(priority.label, systemImage: priority == row.priority ? "checkmark" : priority.symbol)
-                }
+        ForEach(Priority.allCases, id: \.self) { priority in
+            Button { store.apply(.priority(priority), to: row) } label: {
+                Label(priority.label, systemImage: priority == row.priority ? "checkmark" : priority.symbol)
             }
         }
-    }
-}
-
-struct SessionBadges: View {
-    let row: Row
-    let privacy: Bool
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if row.priority != .normal {
-                HStack(spacing: 3) {
-                    Image(systemName: row.priority.symbol).font(.system(size: 8, weight: .bold))
-                    Text(row.priority.label)
-                }
-                .padding(.horizontal, 6).frame(height: 17)
-                .background(row.priority.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 5))
-                .foregroundStyle(row.priority.tint)
-                .fixedSize()
-            }
-            if !privacy, let first = row.tags.first {
-                Text(first).lineLimit(1)
-                    .padding(.horizontal, 6).frame(height: 17)
-                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
-                    .foregroundStyle(.white.opacity(0.85))
-                if row.tags.count > 1 {
-                    Text("+\(row.tags.count - 1)").monospacedDigit().fixedSize()
-                        .foregroundStyle(.white.opacity(0.72))
-                }
-            }
-        }
-        .font(.system(size: 10, weight: .medium))
     }
 }

@@ -50,6 +50,7 @@ func renderDemo(to folder: URL) throws {
     precondition(TerminalFocusResult.run("error number -1743") == .automationDenied)
     precondition(TerminalFocusResult.run("error number -1712") == .failed)
     try checkPanelDrag()
+    try checkPageSizePreference()
     checkFolderFilters()
     let store = Store(demo: true)
     func render<Content: View>(_ name: String, size: NSSize, view: Content,
@@ -70,12 +71,15 @@ func renderDemo(to folder: URL) throws {
         try data.write(to: folder.appendingPathComponent(name + ".png"))
     }
     func snapshot(_ name: String) throws {
-        try render(name, size: store.expanded ? ShelfView.large : ShelfView.small, view: ShelfView(store: store))
+        try render(name, size: store.expanded ? store.expandedSize : ShelfView.small, view: ShelfView(store: store))
     }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let first = store.rows[0]
+    store.apply(.setFavorite(true), to: first)
     try snapshot("expanded")
     store.setExpanded(false)
     try snapshot("compact")
+    store.apply(.setFavorite(false), to: first)
     store.setExpanded(true)
     precondition(store.processingCount == 1 && store.rows[0].priority == .urgent)
     let tagged = store.rows[1]
@@ -104,14 +108,15 @@ func renderDemo(to folder: URL) throws {
     let row = store.rows[1]
     store.open(row)
     precondition(store.pending == 2)
-    store.apply(.take, to: row)
-    precondition(store.rows.contains { $0.stage == .mine })
+    store.apply(.setFavorite(true), to: row)
+    precondition(store.rows.first?.id == row.id && store.rows.first?.isFavorite == true)
+    precondition(store.rows.first?.stage == row.stage && store.pending == 2)
     store.apply(.resolve, to: row)
-    precondition(store.pending == 1)
+    precondition(store.pending == 1 && !store.rows.contains { $0.id == row.id })
     store.showResolved = true
     precondition(store.rows.contains { $0.stage == .resolved })
     store.apply(.reopen, to: row)
-    precondition(store.pending == 2)
+    precondition(store.pending == 2 && store.rows.first?.isFavorite == true)
     store.area = .personal
     precondition(store.pending == 0 && store.globalPending.count == 2)
     let busy = (0..<16).map { n in
@@ -140,6 +145,47 @@ func renderDemo(to folder: URL) throws {
         try snapshot("busy-" + language.rawValue)
     }
 
+    // Resize with a selection on the last page, then visit both ends of a large page.
+    let titles = ["Checkout", "Search", "Login", "Billing", "Docs", "Calendar", "Settings",
+                  "Profile", "Sync", "Export", "Reader", "Reports", "History"]
+    let statuses: [SessionStatus] = [.waiting, .running, .review, .failed, .idle, .running]
+    let now = Date()
+    let examplesForPaging = titles.enumerated().map { index, title in
+        Session(provider: index.isMultiple(of: 2) ? .codex : .claude, externalID: UUID().uuidString,
+                title: title, directory: "/Work/Examples", message: "PR #\(100 + index)",
+                status: statuses[index % statuses.count], updatedAt: now.addingTimeInterval(-Double(index * 60)),
+                revision: "r1")
+    }
+    store.sort = .recent
+    store.loadPreview(examplesForPaging)
+    store.apply(.setFavorite(true), to: store.rows[0])
+    store.select(store.rows.last!)
+    precondition(store.page == 3)
+    for (count, width) in [(10, 1280), (12, 1440)] {
+        store.pageSize = count
+        store.updateVisibleSize(NSSize(width: width, height: 900))
+        precondition(store.page == 1 && store.pages == 2 && store.cards.count == titles.count - count)
+        precondition(store.selection?.id == examplesForPaging.last?.id)
+        store.changePage(-1)
+        precondition(store.cards.map(\.id) == examplesForPaging.prefix(count).map(\.id))
+        precondition(store.expandedSize.width <= CGFloat(width))
+        for language in [AppLanguage.en, .pt] {
+            store.language = language
+            try snapshot("page-\(count)-" + language.rawValue)
+        }
+        store.select(store.rows.last!)
+    }
+    store.updateVisibleSize(NSSize(width: 1024, height: 700))
+    store.changePage(-1)
+    precondition(store.expandedSize.width <= 1024 && store.cards.count == 12)
+    try snapshot("page-12-narrow")
+    store.pageSize = 1
+    precondition(store.pages == titles.count && store.cards.count == 1)
+    store.changePage(1)
+    precondition(store.cards.first?.id == examplesForPaging[1].id)
+    store.pageSize = 4
+    store.sort = .priority
+
     // Keep the README examples independent of the user's language and session history.
     let previousLanguage = store.language
     defer { store.language = previousLanguage }
@@ -154,6 +200,7 @@ func renderDemo(to folder: URL) throws {
         store.apply(.tags(example.tags), to: row)
     }
     precondition(store.rows.map(\.stage) == [.waiting, .review, .running, .running])
+    store.apply(.setFavorite(true), to: store.rows[0])
     store.select(store.rows[0])
     try snapshot("expanded-en")
     store.setExpanded(false)
@@ -180,6 +227,19 @@ func renderDemo(to folder: URL) throws {
         try folders("folders-" + language.rawValue, rules)
         try folders("folders-private-" + language.rawValue, rules, privacy: true)
     }
+}
+
+@MainActor
+private func checkPageSizePreference() throws {
+    let suite = "SessionShelf.pageSize." + UUID().uuidString
+    guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileReadUnknown) }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let stateURL = FileManager.default.temporaryDirectory.appendingPathComponent(suite + ".json")
+    let store = Store(defaults: defaults, stateURL: stateURL)
+    precondition(store.pageSize == 4)
+    store.pageSize = 12
+    precondition(Store(defaults: defaults, stateURL: stateURL).pageSize == 12)
+    print("OK · Sessões por página e restauração da preferência")
 }
 
 @MainActor
@@ -241,7 +301,7 @@ private func checkPanelDrag() throws {
     for expanded in [false, true] {
         let store = Store(demo: true)
         store.setExpanded(expanded)
-        let size = expanded ? ShelfView.large : ShelfView.small
+        let size = expanded ? store.expandedSize : ShelfView.small
         let panel = ShelfPanel(defaults: defaults)
         let host = NSHostingView(rootView: ShelfView(store: store).onHover { _ in })
         host.sizingOptions = []
@@ -278,7 +338,7 @@ private func checkPanelDrag() throws {
         try send(.leftMouseDown, at: start)
         try send(.leftMouseDragged, at: NSPoint(x: start.x - 30, y: start.y - 60))
         precondition(panel.frame == initial.offsetBy(dx: -30, dy: -60))
-        panel.place(size: expanded ? ShelfView.small : ShelfView.large)
+        panel.place(size: expanded ? ShelfView.small : store.expandedSize)
         precondition(panel.frame.size == size && defaults.data(forKey: "shelfPosition") == nil)
         let target = NSScreen.screens.last ?? primary
         let bounds = target.visibleFrame
@@ -289,7 +349,7 @@ private func checkPanelDrag() throws {
         precondition(!panel.isDragging && panel.screenID == target.shelfID && panel.frame.origin == destination)
 
         let restored = ShelfPanel(defaults: defaults)
-        restored.place(size: expanded ? ShelfView.small : ShelfView.large)
+        restored.place(size: expanded ? ShelfView.small : store.expandedSize)
         precondition(bounds.contains(restored.frame))
         restored.place(size: size)
         precondition(restored.frame == panel.frame)

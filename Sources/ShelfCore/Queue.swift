@@ -17,18 +17,17 @@ public enum Group: String, Codable, CaseIterable, Sendable {
 }
 
 public enum Stage: Int, Comparable, CaseIterable, Sendable {
-    case waiting, failed, mine, review, running, idle, resolved
+    case waiting, failed, review, running, idle, resolved
     public static func < (lhs: Stage, rhs: Stage) -> Bool { lhs.rawValue < rhs.rawValue }
     public var pending: Bool { self <= .review }
     public var label: String {
         switch self {
         case .waiting: return L("Responder")
         case .failed: return L("Falhou")
-        case .mine: return L("Comigo")
         case .review: return L("Revisar")
         case .running: return L("Processando")
         case .idle: return L("Em pausa")
-        case .resolved: return L("Resolvida")
+        case .resolved: return L("Fechada")
         }
     }
 }
@@ -59,7 +58,8 @@ public enum ShelfSort: String, CaseIterable, Sendable {
     }
 
     func precedes(_ a: Row, _ b: Row) -> Bool {
-        // Opening history shouldn't put completed, urgent items back on top.
+        if a.isFavorite != b.isFavorite { return a.isFavorite }
+        // Within each group, keep closed revisions at the end when history is visible.
         if (a.stage == .resolved) != (b.stage == .resolved) { return b.stage == .resolved }
         if self == .tag {
             switch (a.tags.first, b.tags.first) {
@@ -83,8 +83,14 @@ public struct ShelfRecord: Codable, Equatable, Sendable {
     // Absent in v0.1, and omitted when resetting a session to the defaults.
     public var priority: Priority?
     public var tags: [String]?
-    public var mine = false
+    public var isFavorite = false
     public var resolution: String?
+
+    // Keep the on-disk key so existing “Mine” selections become favorites.
+    private enum CodingKeys: String, CodingKey {
+        case group, priority, tags, resolution
+        case isFavorite = "mine"
+    }
     public init() {}
 }
 
@@ -103,28 +109,27 @@ public struct QueueState: Codable, Equatable, Sendable {
     }
 
     public func stage(_ session: Session) -> Stage {
-        let entry = records[session.id]
-        if session.status == .running { return .running }
-        if entry?.resolution == fingerprint(session) { return .resolved }
+        if let closedRevision = records[session.id]?.resolution,
+           closedRevision == fingerprint(session) { return .resolved }
         switch session.status {
         case .waiting: return .waiting
         case .failed: return .failed
         case .running: return .running
-        case .review: return entry?.mine == true ? .mine : .review
-        case .idle: return entry?.mine == true ? .mine : .idle
+        case .review: return .review
+        case .idle: return .idle
         }
     }
 
     public func retaining(_ provider: Provider) -> Set<String> {
         let prefix = provider.rawValue + ":"
         return Set(records.compactMap { key, record in
-            guard record.mine, key.hasPrefix(prefix) else { return nil }
+            guard record.isFavorite, key.hasPrefix(prefix) else { return nil }
             return String(key.dropFirst(prefix.count))
         })
     }
 
     public enum Action {
-        case resolve, reopen, take, release, assign(Group?), priority(Priority), tags([String])
+        case resolve, reopen, setFavorite(Bool), assign(Group?), priority(Priority), tags([String])
     }
 
     private static func cleanTags(_ input: [String]) -> [String]? {
@@ -139,15 +144,9 @@ public struct QueueState: Codable, Equatable, Sendable {
     public mutating func apply(_ action: Action, to session: Session) {
         var record = records[session.id] ?? ShelfRecord()
         switch action {
-        case .resolve:
-            guard session.status != .running else { return }
-            record.resolution = fingerprint(session)
-            record.mine = false
+        case .resolve: record.resolution = fingerprint(session)
         case .reopen: record.resolution = nil
-        case .take:
-            record.resolution = nil
-            record.mine = true
-        case .release: record.mine = false
+        case let .setFavorite(value): record.isFavorite = value
         case let .assign(group): record.group = group
         case let .priority(value): record.priority = value == .normal ? nil : value
         case let .tags(labels): record.tags = Self.cleanTags(labels)
@@ -165,7 +164,8 @@ public struct QueueState: Codable, Equatable, Sendable {
             let stage = self.stage(item)
             if !showResolved && stage == .resolved { return nil }
             let record = records[item.id]
-            return Row(session: item, stage: stage, group: area, hasManualGroup: record?.group != nil, mine: record?.mine == true,
+            return Row(session: item, stage: stage, group: area, hasManualGroup: record?.group != nil,
+                       isFavorite: record?.isFavorite == true,
                        priority: record?.priority ?? .normal, tags: record?.tags ?? [])
         }.sorted(by: sort.precedes)
     }
@@ -189,7 +189,7 @@ public struct Row: Identifiable, Equatable, Sendable {
     public let stage: Stage
     public let group: Group
     public let hasManualGroup: Bool
-    public let mine: Bool
+    public let isFavorite: Bool
     public let priority: Priority
     public let tags: [String]
     public var id: String { session.id }
