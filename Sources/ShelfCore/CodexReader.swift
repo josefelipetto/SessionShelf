@@ -33,7 +33,7 @@ public final class CodexReader {
             """, [String(Int64(since.timeIntervalSince1970.rounded(.down)))] + Array(retaining))
         for row in rows {
             let id = row[0]
-            guard UUID(uuidString: id) != nil else { continue }
+            guard let uuid = UUID(uuidString: id) else { continue }
             let fallback = Date(timeIntervalSince1970: Double(row[4]) ?? 0)
             var snapshot: Snapshot?
             if row[6] == "paginated", let history {
@@ -45,11 +45,16 @@ public final class CodexReader {
             let result = snapshot ?? Snapshot(date: fallback)
             // A settings change can bump threads.updated_at months after the last real turn.
             guard result.date >= since || retaining.contains(id) else { continue }
-            sessions.append(Session(provider: .codex, externalID: id,
+            var session = Session(provider: .codex, externalID: id,
                 title: row[3].isEmpty ? URL(fileURLWithPath: row[2]).lastPathComponent : row[3],
                 directory: row[2], message: result.message, status: result.status,
                 updatedAt: result.date, revision: result.revision,
-                terminal: row[1] == "cli" ? TerminalInfo(pid: nil) : nil))
+                terminal: row[1] == "cli" ? TerminalInfo(pid: nil) : nil)
+            if row[1] == "vscode" {
+                session.codexTUIMarker = base.appendingPathComponent("tui-thread-reference-capabilities", isDirectory: true)
+                    .appendingPathComponent(uuid.uuidString.lowercased(), isDirectory: false)
+            }
+            sessions.append(session)
         }
         let present = Set(sessions.map(\.externalID))
         tails = tails.filter { present.contains($0.key) }

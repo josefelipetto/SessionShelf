@@ -29,7 +29,19 @@ func testTitles() throws {
     try check(script(sample(), "10 1 ?? Terminal\n11 10 ttys001 codex") == nil, "Somente iTerm2")
     guard let source = script(sample()) else { try check(false, "Sem script para iTerm2"); return }
     try check(source.contains("{\"/dev/ttys001\", \"/dev/ttys002\"}"), "Somente TTYs elegíveis")
-    try check(source.contains(" | \(id) | ") && source.contains(" | \(id.prefix(29))... | "), "UUID e truncamento do Codex")
+    let truncated = String(id.prefix(29)) + "..."
+    let matcher = CodexTitleLocator.titleMatcher(for: UUID(uuidString: id)!)
+    for (title, expected) in [(id, true), ("codex | " + truncated, true),
+                              ("codex | " + truncated + " ⠹ Working", true),
+                              ("● ⠸ " + id + " | Working", true), ("wrong-" + id, false),
+                              (id + "0", false), ("note " + id + " inside project", false),
+                              ("see " + id, false), (id + " is mentioned in a PR", false),
+                              ("other | issue-" + truncated, false)] {
+        let code = matcher + "\nreturn matchesThreadTitle(\"\(title)\")"
+        var error: NSDictionary?
+        let result = NSAppleScript(source: code)?.executeAndReturnError(&error)
+        try check(error == nil && result?.booleanValue == expected, "Limites do identificador no título do Codex")
+    }
     try check(source.contains("if matchedPane is not missing value then return false"), "Recusar ambiguidade")
     try check(!["PRIVATE_", "contents of", "write text", "do shell script"].contains(where: source.contains), "Sem mensagens ou comandos")
     if FileManager.default.fileExists(atPath: "/Applications/iTerm.app") {

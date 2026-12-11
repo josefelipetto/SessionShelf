@@ -119,17 +119,17 @@ Em **⋯ → Idioma** (*Language*), escolha **Seguir o sistema**, **Português**
 | Codex no app ChatGPT | Usa o ID da conversa no índice local do Codex. |
 | Claude Desktop, aba Code | Usa o ID local da sessão para abrir a aba Code. |
 | Claude Code no terminal | Procura a aba ou o painel pelo processo e pelo identificador do terminal (TTY) no Terminal ou iTerm2. |
-| Codex no terminal | Procura o processo com o histórico da sessão aberto e um TTY identificável. No iTerm2 também pode reconhecer o ID no título. |
+| Codex no terminal | Identifica a sessão pelo arquivo de histórico ou de bloqueio aberto pelo processo e procura a aba pelo TTY. No iTerm2 também pode reconhecer o ID no título. |
 
 Se a aba não puder ser identificada, use **Copiar retomada** e cole o comando no terminal, na pasta do projeto. Antes de executá-lo, confira se a sessão ainda está rodando em outra janela. A retomada depende da ferramenta de linha de comando instalada e do histórico local. O SessionShelf não digita comandos, não responde a perguntas nem concede permissões em seu nome.
 
 ### Se a aba do terminal não abrir
 
-O macOS pode pedir permissão de **Automação** no primeiro acesso ao Terminal ou iTerm2. A fila continua funcionando mesmo se você recusar. Para rever a permissão, abra **Ajustes do Sistema → Privacidade e Segurança → Automação**.
+No iTerm2, o clique restaura a janela minimizada e seleciona a aba e o painel da sessão. Se o macOS negar acesso, habilite o terminal em **Ajustes do Sistema → Privacidade e Segurança → Automação → SessionShelf** e clique no cartão novamente. A fila continua funcionando mesmo se você recusar a permissão.
 
 Quando vários clientes do Codex compartilham um servidor, o processo que mantém o histórico aberto pode ser o mesmo para várias abas. No iTerm2, use `/title` no Codex e inclua `thread-id` no título. O app só usa essa alternativa se encontrar o ID em um único painel que esteja executando o Codex. A pasta do projeto sozinha não identifica a aba.
 
-A navegação até a aba exata ainda não está disponível em tmux, cmux, terminais integrados a IDEs, SSH ou sessões encerradas.
+Para Terminator, tmux, cmux, terminais integrados a IDEs, SSH ou uma aba fechada, use **Copiar retomada** na pasta do projeto.
 
 ## Dados locais e limites
 

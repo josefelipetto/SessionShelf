@@ -24,7 +24,8 @@ public struct Session: Identifiable, Equatable, Sendable {
     public let status: SessionStatus
     public let updatedAt: Date
     public let revision: String
-    public let terminal: TerminalInfo?
+    public private(set) var terminal: TerminalInfo?
+    var codexTUIMarker: URL?
     public var id: String { provider.rawValue + ":" + externalID }
 
     public init(provider: Provider, externalID: String, title: String, directory: String,
@@ -44,6 +45,22 @@ public struct Session: Identifiable, Equatable, Sendable {
     private static func clean(_ text: String, max: Int) -> String {
         let line = text.prefix(max * 4).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         return line.count > max ? String(line.prefix(max - 1)) + "…" : line
+    }
+
+    /// The Codex TUI can share a backend whose sessions are recorded as "vscode".
+    /// Its persistent capability marker warrants a live terminal lookup at click time.
+    public var terminalFocusCandidate: Session? {
+        if terminal != nil { return self }
+        guard let marker = codexTUIMarker else { return nil }
+        let files = FileManager.default
+        guard let directory = try? files.attributesOfItem(atPath: marker.deletingLastPathComponent().path),
+              directory[.type] as? FileAttributeType == .typeDirectory,
+              let attrs = try? files.attributesOfItem(atPath: marker.path),
+              attrs[.type] as? FileAttributeType == .typeRegular,
+              attrs[.size] as? Int == 0 else { return nil }
+        var candidate = self
+        candidate.terminal = TerminalInfo(pid: nil)
+        return candidate
     }
 
     public var deepLink: URL? {

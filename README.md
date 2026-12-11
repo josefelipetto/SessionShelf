@@ -108,9 +108,9 @@ In private mode, the list uses numbered labels. Select **Show paths** to see the
 | Claude Desktop, Code tab | Opens the corresponding local Claude Code session. |
 | Codex CLI or Claude Code CLI | Tries to focus the matching Terminal tab or iTerm2 pane. If the match is uncertain, use **Copy resume command** in the project directory. |
 
-macOS may ask for Automation permission the first time you focus a terminal. You can review it in **System Settings → Privacy & Security → Automation**. The queue works without this permission. SessionShelf never types commands or answers approvals for you.
+In iTerm2, clicking a card restores a minimized window and selects the matching tab and split pane. If macOS denies access, enable your terminal under **System Settings → Privacy & Security → Automation → SessionShelf** and click the card again. The queue works without this permission. SessionShelf never types commands or answers approvals for you.
 
-Exact tab navigation is unavailable for tmux, cmux, IDE terminals, SSH and closed tabs. Shared Codex servers can also make tab matching ambiguous. In iTerm2, adding `thread-id` to the Codex title with `/title` can help identify the right pane. Check whether the session is already running before resuming it.
+Shared Codex servers can make tab matching ambiguous. In iTerm2, adding `thread-id` to the Codex title with `/title` can help identify the right pane. For Terminator, tmux, cmux, IDE terminals, SSH or a closed tab, use **Copy resume command** in the project directory. Check whether the session is still running before resuming it.
 
 ## Privacy and limits
 

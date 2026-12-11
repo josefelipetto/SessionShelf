@@ -43,6 +43,12 @@ func diagnose() -> Int32 {
 
 @MainActor
 func renderDemo(to folder: URL) throws {
+    // Exercise error reporting without sending events to anyone's terminal.
+    precondition(TerminalFocusResult.run("return true") == .opened)
+    precondition(TerminalFocusResult.run("return false") == .noMatch)
+    precondition(TerminalFocusResult.run(nil) == .noMatch)
+    precondition(TerminalFocusResult.run("error number -1743") == .automationDenied)
+    precondition(TerminalFocusResult.run("error number -1712") == .failed)
     try checkPanelDrag()
     checkFolderFilters()
     let store = Store(demo: true)

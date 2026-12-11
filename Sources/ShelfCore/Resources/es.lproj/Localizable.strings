@@ -113,6 +113,8 @@
 "Adicione pastas de trabalho ou pessoais para organizar suas sessões." = "Añade carpetas de trabajo o personales para organizar tus sesiones.";
 "Pasta de trabalho…" = "Carpeta de trabajo…";
 "Pasta pessoal…" = "Carpeta personal…";
+"Permita que o SessionShelf controle o terminal em Ajustes do Sistema → Privacidade e Segurança → Automação." = "Permite que SessionShelf controle el terminal en Ajustes del Sistema → Privacidad y seguridad → Automatización.";
+"O terminal não conseguiu abrir a aba. Tente novamente ou copie o comando de retomada." = "El terminal no pudo abrir la pestaña. Inténtalo de nuevo o copia el comando para reanudar.";
 "Adicionar" = "Añadir";
 "Remover regra" = "Eliminar regla";
 "Grupo da pasta" = "Grupo de la carpeta";

@@ -159,4 +159,36 @@ func testCodexReader() throws {
         {"timestamp":"2023-11-14T22:27:00Z","type":"response_item","payload":{"type":"reasoning"}}
         """)
     try check(aborted?.status == .idle, "Interrupção da CLI encerra o processamento")
+
+    guard let gui = first[desktop], let terminal = first[cli] else {
+        throw CheckFailure(description: "Sessões necessárias para testar o foco")
+    }
+    try check(terminal.terminalFocusCandidate == terminal && gui.terminalFocusCandidate == nil,
+              "Apenas a CLI procura um terminal quando o marcador da TUI está ausente")
+    let markers = folder.appendingPathComponent("tui-thread-reference-capabilities", isDirectory: true)
+    let marker = markers.appendingPathComponent(desktop.lowercased(), isDirectory: false)
+    try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+    try Data().write(to: marker)
+    let candidate = gui.terminalFocusCandidate
+    try check(candidate?.id == gui.id && candidate?.message == gui.message &&
+              candidate?.revision == gui.revision && candidate?.resumeCommand == "codex resume " + desktop &&
+              gui.terminal == nil && gui.deepLink?.absoluteString == "codex://threads/" + desktop,
+              "O marcador permite tentar o terminal sem alterar a origem ou o link da sessão")
+    try write(state, "UPDATE threads SET source='{\"custom\":\"atlas\"}' WHERE id='\(desktop)';")
+    let atlas = try read()[desktop]
+    try check(atlas?.deepLink == gui.deepLink && atlas?.terminalFocusCandidate == nil,
+              "Uma sessão Atlas mantém o destino desktop mesmo com marcador homônimo")
+    try Data([1]).write(to: marker)
+    try check(gui.terminalFocusCandidate == nil, "Um arquivo com conteúdo não é o marcador da TUI")
+    try FileManager.default.removeItem(at: marker)
+    let emptyFile = home.appendingPathComponent("empty")
+    try Data().write(to: emptyFile)
+    try FileManager.default.createSymbolicLink(at: marker, withDestinationURL: emptyFile)
+    try check(gui.terminalFocusCandidate == nil, "Ignorar links simbólicos para marcadores")
+    try FileManager.default.removeItem(at: marker)
+    try Data().write(to: marker)
+    let moved = home.appendingPathComponent("moved", isDirectory: true)
+    try FileManager.default.moveItem(at: markers, to: moved)
+    try FileManager.default.createSymbolicLink(at: markers, withDestinationURL: moved)
+    try check(gui.terminalFocusCandidate == nil, "Ignorar diretório de marcadores redirecionado")
 }

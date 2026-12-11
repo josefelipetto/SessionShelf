@@ -113,6 +113,8 @@
 "Adicione pastas de trabalho ou pessoais para organizar suas sessões." = "Adicione pastas de trabalho ou pessoais para organizar suas sessões.";
 "Pasta de trabalho…" = "Pasta de trabalho…";
 "Pasta pessoal…" = "Pasta pessoal…";
+"Permita que o SessionShelf controle o terminal em Ajustes do Sistema → Privacidade e Segurança → Automação." = "Permita que o SessionShelf controle o terminal em Ajustes do Sistema → Privacidade e Segurança → Automação.";
+"O terminal não conseguiu abrir a aba. Tente novamente ou copie o comando de retomada." = "O terminal não conseguiu abrir a aba. Tente novamente ou copie o comando de retomada.";
 "Adicionar" = "Adicionar";
 "Remover regra" = "Remover regra";
 "Grupo da pasta" = "Grupo da pasta";

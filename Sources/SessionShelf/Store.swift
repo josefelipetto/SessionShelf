@@ -4,6 +4,32 @@ import ShelfCore
 
 typealias Area = ShelfCore.Group
 
+enum TerminalFocusResult {
+    case opened, noMatch, automationDenied, failed
+
+    @MainActor
+    static func run(_ source: String?) -> Self {
+        guard let source else { return .noMatch }
+        guard let script = NSAppleScript(source: source) else { return .failed }
+        var error: NSDictionary?
+        let reply = script.executeAndReturnError(&error)
+        if let error {
+            let code = error[NSAppleScript.errorNumber] as? NSNumber
+            return code?.intValue == errAEEventNotPermitted ? .automationDenied : .failed
+        }
+        return reply.booleanValue ? .opened : .noMatch
+    }
+
+    var failureMessage: String? {
+        switch self {
+        case .opened: return nil
+        case .noMatch: return L("Não localizei a aba exata. Você pode copiar o comando de retomada.")
+        case .automationDenied: return L("Permita que o SessionShelf controle o terminal em Ajustes do Sistema → Privacidade e Segurança → Automação.")
+        case .failed: return L("O terminal não conseguiu abrir a aba. Tente novamente ou copie o comando de retomada.")
+        }
+    }
+}
+
 struct Scan: Sendable {
     var sessions: [Session] = []
     var errors: [Provider] = []
@@ -270,24 +296,32 @@ final class Store: ObservableObject {
         select(row)
         let item = row.session
         guard !demo else { return }
-        if item.terminal != nil {
+        if let candidate = item.terminalFocusCandidate {
             DispatchQueue.global(qos: .userInitiated).async {
-                let script = TerminalLocator.focusScript(for: item)
+                let script = TerminalLocator.focusScript(for: candidate)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.openRequest == token else { return }
-                    if let script, Self.focus(script) {
-                        if !self.pinned { self.setExpanded(false) }
-                    } else {
+                    if let message = TerminalFocusResult.run(script).failureMessage {
+                        // A Codex thread can have both a TUI history and a desktop link.
+                        if item.deepLink != nil { self.openDesktop(item, request: token); return }
                         guard self.rows.contains(where: { $0.id == item.id }) else { return }
                         self.select(row)
                         self.showResume = true
                         self.setExpanded(true)
-                        self.flash(L("Não localizei a aba exata. Você pode copiar o comando de retomada."))
+                        self.flash(message)
+                    } else if !self.pinned {
+                        self.setExpanded(false)
                     }
                 }
             }
-        } else if let url = item.deepLink,
-                  let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: item.provider.bundleID) {
+        } else {
+            openDesktop(item, request: token)
+        }
+    }
+
+    private func openDesktop(_ item: Session, request token: UUID) {
+        if let url = item.deepLink,
+           let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: item.provider.bundleID) {
             NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) { [weak self] _, error in
                 DispatchQueue.main.async {
                     guard self?.openRequest == token else { return }
@@ -303,12 +337,6 @@ final class Store: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(command, forType: .string)
         flash(L("Comando copiado. Use na pasta do projeto."))
-    }
-
-    private static func focus(_ script: String) -> Bool {
-        var error: NSDictionary?
-        let value = NSAppleScript(source: script)?.executeAndReturnError(&error)
-        return error == nil && value?.booleanValue == true
     }
 }
 
