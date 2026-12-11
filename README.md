@@ -22,9 +22,17 @@ The compact shelf counts pending decisions separately from running sessions. Hov
 
 ## Install
 
-You’ll need macOS 14 or later, Apple’s Command Line Tools with Swift 5.10 or later, and at least one local Claude Code or Codex session to see real activity. If you need the developer tools, run `xcode-select --install` in Terminal and finish the installer first.
+The disk image includes SessionShelf for Apple silicon and Intel Macs running **macOS 14 or later**. You can install it without developer tools.
 
-Run these commands in Terminal to build and install SessionShelf.
+1. Download the **.dmg** from the [latest GitHub release](https://github.com/josefelipetto/SessionShelf/releases/latest) and open it in Finder.
+2. Drag **SessionShelf.app** into **Applications**. If you previously used `make install`, quit SessionShelf and replace the copy in `~/Applications` instead, so your Mac has just one copy.
+3. Eject the disk image and open **SessionShelf** from the folder you copied it to. Look near the top of the screen or in the menu bar. The app has no Dock icon. Start a local Claude Code or Codex session to see activity.
+
+The app has an ad hoc signature and has not been notarized by Apple, so macOS may block it. See [Apple’s guide to opening apps safely](https://support.apple.com/102445). If the download is blocked, building from source is an alternative where your IT policy permits it.
+
+### Build from source
+
+You’ll need Apple’s Command Line Tools with **Swift 5.10 or later**. If needed, run `xcode-select --install` in Terminal and finish the installer. Then run the following commands to build and install SessionShelf.
 
 ```sh
 git clone https://github.com/josefelipetto/SessionShelf.git
@@ -32,11 +40,13 @@ cd SessionShelf
 make install
 ```
 
-The installer builds the app locally, signs it with an ad hoc signature and opens `~/Applications/SessionShelf.app`. Look near the top of the screen or in the menu bar. The app has no Dock icon. The build has no third-party dependencies and is not notarized by Apple.
+The installer builds the app locally and opens `~/Applications/SessionShelf.app`. The build has no third-party dependencies.
+
+### Open at login
 
 **Open at login** is optional. Choose **⋯ → Open at Login** in the shelf or right-click the menu bar icon. A checkmark means macOS will open SessionShelf when you sign in. If approval is required, select the item to open Login Items in System Settings. Select the checked item again to turn it off.
 
-If macOS can’t confirm the change, click **Open Login Items** in the alert. Under **Open at Login**, use **+** to add `~/Applications/SessionShelf.app` or **−** to remove it.
+If macOS can’t confirm the change, click **Open Login Items** in the alert. Under **Open at Login**, use **+** to add your installed copy of **SessionShelf.app** or **−** to remove it.
 
 ## Try it in two minutes
 
@@ -110,7 +120,8 @@ Local decisions, session IDs, manual group overrides, priorities, tags and revis
 
 ## Update, troubleshoot or remove
 
-- **Update** by quitting SessionShelf from its menu, then running `git pull --ff-only` and `make install` in your checkout.
+- **Update from a disk image.** Quit SessionShelf from its menu. Download the new DMG from the [latest release](https://github.com/josefelipetto/SessionShelf/releases/latest), open it and replace the app in its current folder. Eject the image and reopen the installed app.
+- **Update a source build.** Quit SessionShelf, then run `git pull --ff-only` and `make install` in your checkout.
 - **Missing a session?** Check the selected group and time range. Run `make diagnose` for a local 24-hour summary without message text.
-- **Run the checks** with `make test`. The tests use synthetic sessions and a simulated login service. Run `make demo` to render the screenshots in `.build/previews/`.
-- **Uninstall** by turning off Open at Login, quitting the app and moving it to the Trash. To erase saved decisions as well, delete the SessionShelf folder under `~/Library/Application Support/`.
+- **Run the checks** with `make test`. The tests use synthetic sessions and a simulated login service. Run `make demo` to render the screenshots in `.build/previews/`. To regenerate the videos and animated previews, install FFmpeg and run `make demo-video` on your Mac.
+- **Uninstall** by turning off Open at Login, quitting SessionShelf and moving the installed app from `/Applications` or `~/Applications` to the Trash. To erase saved decisions as well, delete the SessionShelf folder under `~/Library/Application Support/`.

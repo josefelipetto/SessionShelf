@@ -18,3 +18,11 @@ demo:
 
 diagnose:
 	swift run SessionShelf --diagnose
+
+.PHONY: dmg
+dmg:
+	./scripts/package-dmg.sh
+
+.PHONY: demo-video
+demo-video:
+	./scripts/render-demo-video.sh

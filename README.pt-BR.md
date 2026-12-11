@@ -22,9 +22,17 @@ Mesmo recolhida, a faixa mostra separadamente quantas pendências você tem e qu
 
 ## Instalar no Mac
 
-Você precisa do **macOS 14 ou posterior**, do **Swift 5.10 ou posterior** e das ferramentas de linha de comando da Apple. Se ainda não tiver as ferramentas, execute `xcode-select --install` e aguarde a instalação. O projeto dispensa o Xcode completo e pacotes de terceiros.
+O DMG inclui o SessionShelf para Macs com Apple silicon ou Intel e **macOS 14 ou posterior**. Você pode instalá-lo sem ferramentas de desenvolvimento.
 
-No Terminal, execute os comandos abaixo para compilar e instalar o app a partir do código-fonte.
+1. Baixe o arquivo **.dmg** na [versão mais recente no GitHub](https://github.com/josefelipetto/SessionShelf/releases/latest) e abra-o no Finder.
+2. Arraste **SessionShelf.app** para **Aplicativos**. Se já usou `make install`, encerre o SessionShelf e substitua a cópia em `~/Applications` para manter apenas uma instalação.
+3. Ejete a imagem de disco e abra o **SessionShelf** pela pasta de destino. A faixa aparece no topo da tela e o ícone fica na barra de menus. Inicie uma sessão local do Claude Code ou do Codex para ver a atividade.
+
+O app tem assinatura *ad hoc* e não foi notarizado pela Apple. Por isso, o macOS pode bloquear a abertura. Consulte o [guia da Apple para abrir apps com segurança](https://support.apple.com/pt-br/102445). Se houver bloqueio, você pode compilar o app localmente, desde que a política de TI permita.
+
+### Compilar a partir do código-fonte
+
+Você precisa das ferramentas de linha de comando da Apple com **Swift 5.10 ou posterior**. Se ainda não as tiver, execute `xcode-select --install` no Terminal e aguarde a instalação. Depois, execute os comandos abaixo. O projeto dispensa o Xcode completo e pacotes de terceiros.
 
 ```sh
 git clone https://github.com/josefelipetto/SessionShelf.git
@@ -32,7 +40,7 @@ cd SessionShelf
 make install
 ```
 
-O instalador gera o ícone, assina o pacote localmente e abre `~/Applications/SessionShelf.app`. A assinatura é *ad hoc*, sem notarização da Apple. Para atualizar uma cópia instalada, primeiro escolha **⋯ → Sair do SessionShelf**. Depois de atualizar o código, rode `make install` novamente.
+O instalador gera o ícone, assina o pacote localmente e abre `~/Applications/SessionShelf.app`.
 
 Para experimentar sem instalar, use `make run` na pasta do projeto. O app será executado a partir de `build/`. Para ver a interface só com dados fictícios, use `make demo` e abra as imagens em `.build/previews/`.
 
@@ -40,7 +48,7 @@ Para experimentar sem instalar, use `make run` na pasta do projeto. O app será 
 
 O início automático é opcional e vem **desativado por padrão**. Para ativá-lo na cópia instalada, marque **⋯ → Abrir ao iniciar sessão** (*Open at Login* em inglês). Se o macOS exigir aprovação, o app abrirá os **Itens de Início** nos Ajustes do Sistema para você autorizar o SessionShelf. O menu consulta o estado registrado no macOS e indica quando a aprovação ainda está pendente. Para desativar, desmarque a opção no mesmo menu.
 
-Se o macOS não confirmar a alteração, clique em **Abrir Itens de Início** no aviso. Use **+** para adicionar `~/Applications/SessionShelf.app` ou **−** para removê-lo.
+Se o macOS não confirmar a alteração, clique em **Abrir Itens de Início** no aviso. Use **+** para adicionar a cópia instalada de **SessionShelf.app** ou **−** para removê-la.
 
 ## Primeiro teste
 
@@ -138,7 +146,14 @@ Os formatos internos podem mudar. O app deduz o estado de cada sessão pelos dad
 
 - `make diagnose` consulta as últimas 24 horas e informa idioma, contagens, estados, registro dos links e tempo de leitura, sem abrir conversas. Revise a saída antes de compartilhá-la.
 - `make test` usa bancos e transcrições fictícios para testar a fila e a navegação. Também compila os AppleScripts, renderiza a interface e simula o arraste e a restauração da posição em um painel oculto com preferências isoladas. Dispensa o XCTest.
+- Para recriar os vídeos e GIFs com sessões fictícias, instale o FFmpeg e execute `make demo-video` no Mac.
+
+### Atualizar
+
+Se usa o DMG, encerre o app em **⋯ → Sair do SessionShelf**. Baixe o novo DMG na [versão mais recente](https://github.com/josefelipetto/SessionShelf/releases/latest), abra a imagem e substitua o app na pasta onde já está instalado. Ejete a imagem e abra a cópia instalada.
+
+Se prefere continuar compilando o código-fonte, encerre o app e execute `git pull --ff-only` e `make install` na pasta do projeto.
 
 ### Desinstalar
 
-Se ativou o início automático, desmarque **⋯ → Abrir ao iniciar sessão**. Encerre o SessionShelf e mova `~/Applications/SessionShelf.app` para a Lixeira. Para apagar também as marcações e etiquetas, remova `~/Library/Application Support/SessionShelf/`.
+Se ativou o início automático, desmarque **⋯ → Abrir ao iniciar sessão**. Encerre o SessionShelf e mova a cópia instalada em `/Applications` ou `~/Applications` para a Lixeira. Para apagar também as marcações e etiquetas, remova `~/Library/Application Support/SessionShelf/`.
