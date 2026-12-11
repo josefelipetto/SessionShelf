@@ -100,6 +100,11 @@
 "Principal" = "Principal";
 "Idioma" = "Idioma";
 "Seguir o sistema" = "Seguir o sistema";
+"Abrir ao iniciar sessão" = "Abrir ao iniciar sessão";
+"Abrir ao iniciar sessão (requer aprovação)…" = "Abrir ao iniciar sessão (requer aprovação)…";
+"Não foi possível alterar o início automático." = "Não foi possível alterar o início automático.";
+"Abrir Itens de Início" = "Abrir Itens de Início";
+"Nos Itens de Início, use + para adicionar o SessionShelf ou − para removê-lo." = "Nos Itens de Início, use + para adicionar o SessionShelf ou − para removê-lo.";
 "Sair do SessionShelf" = "Sair do SessionShelf";
 "Não foi possível ler as decisões locais. Arquivo preservado." = "Não foi possível ler as decisões locais. Arquivo preservado.";
 "Erro ao salvar a decisão neste Mac." = "Erro ao salvar a decisão neste Mac.";

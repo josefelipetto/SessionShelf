@@ -1,0 +1,117 @@
+# SessionShelf
+
+[English](README.md) · **Português (Brasil)**
+
+O SessionShelf reúne as sessões locais do Claude Code e do Codex em uma faixa flutuante no Mac. Veja quem está processando uma tarefa, quem aguarda sua resposta e o que já está pronto para revisar. Passe o mouse sobre um cartão para ler a última mensagem disponível e clique para voltar à sessão.
+
+![Painel com quatro sessões fictícias. Uma aguarda resposta, outra está pronta para revisão, uma está processando e outra está em pausa.](docs/expanded.png)
+
+Recolhida, a faixa tem 36 pontos de altura. O contador de pendências fica separado do contador de sessões em processamento.
+
+![Faixa compacta com duas pendências e uma sessão em processamento](docs/compact.png)
+
+## Instalar no Mac
+
+Você precisa do **macOS 14 ou posterior**, do **Swift 5.10 ou posterior** e das ferramentas de linha de comando da Apple. Se ainda não tiver as ferramentas, execute `xcode-select --install` e aguarde a instalação. O projeto dispensa o Xcode completo e pacotes de terceiros.
+
+No Terminal, execute os comandos abaixo para compilar e instalar o app a partir do código-fonte.
+
+```sh
+git clone https://github.com/josefelipetto/SessionShelf.git
+cd SessionShelf
+make install
+```
+
+O instalador gera o ícone, assina o pacote localmente e abre `~/Applications/SessionShelf.app`. A assinatura é *ad hoc*, sem notarização da Apple. Para atualizar uma cópia instalada, primeiro escolha **⋯ → Sair do SessionShelf**. Depois de atualizar o código, rode `make install` novamente.
+
+Para experimentar sem instalar, use `make run` na pasta do projeto. O app será executado a partir de `build/`. Para ver a interface só com dados fictícios, use `make demo` e abra as imagens em `.build/previews/`.
+
+### Abrir ao iniciar sessão
+
+O início automático é opcional e vem **desativado por padrão**. Para ativá-lo na cópia instalada, marque **⋯ → Abrir ao iniciar sessão** (*Open at Login* em inglês). Se o macOS exigir aprovação, o app abrirá os **Itens de Início** nos Ajustes do Sistema para você autorizar o SessionShelf. O menu consulta o estado registrado no macOS e indica quando a aprovação ainda está pendente. Para desativar, desmarque a opção no mesmo menu.
+
+Se o macOS não confirmar a alteração, clique em **Abrir Itens de Início** no aviso. Use **+** para adicionar `~/Applications/SessionShelf.app` ou **−** para removê-lo.
+
+## Primeiro teste
+
+1. Inicie uma tarefa no Claude Code ou no Codex. Se puder, deixe outra sessão aberta no mesmo projeto para conferir se o clique leva à conversa certa.
+2. Passe o mouse sobre a faixa e use o alfinete para manter o painel aberto. Observe a mudança de **Processando** para **Responder** ou **Revisar**.
+3. Clique em um cartão. Volte à faixa e escolha **Resolver**. Uma nova resposta na mesma sessão deve voltar à fila.
+4. Se nada aparecer, confira o filtro **Todas** e o período em **⋯ → Atividade recente**. O padrão é de 24 horas. Também há opções de 8 horas, 3 dias e 7 dias.
+
+Na primeira abertura, respostas anteriores dentro do período selecionado também entram na fila. Abrir uma conversa mantém a pendência até você decidir o que fazer com ela.
+
+### Enviar feedback
+
+Nas [issues do projeto](https://github.com/josefelipetto/SessionShelf/issues), informe a versão do macOS, se usou o app ou o terminal, os passos para reproduzir o problema, o que esperava e o que aconteceu. Para problemas de navegação, diga qual terminal usou e se o clique abriu a aba errada ou nenhuma aba.
+
+Antes de compartilhar uma captura, ative o **Modo privado** pelo ícone do olho e confira toda a imagem. Evite publicar conversas, caminhos, IDs de sessão, nomes de projetos, chaves ou arquivos de configuração. Se precisar de um exemplo visual, prefira as imagens de `make demo`.
+
+## O que aparece na fila
+
+| Estado | O que significa |
+| --- | --- |
+| **Responder** | O app detectou uma pergunta ou um pedido de aprovação. |
+| **Falhou** | O turno terminou com erro. Abra a sessão para conferir. |
+| **Revisar** | O agente terminou uma resposta e você ainda não a marcou como resolvida. |
+| **Comigo** | Você escolheu manter a sessão na fila além do período selecionado, enquanto ela estiver disponível na origem. |
+| **Processando** | O agente continua trabalhando. |
+| **Em pausa** | A sessão está parada, sem resultado novo para revisar. |
+
+**Processando** e **Em pausa** ficam fora da contagem de pendências. Clique no contador verde para ver todas as sessões em processamento do grupo selecionado, inclusive as de outras páginas. O filtro sai quando você recolhe o painel ou quando a última execução termina.
+
+Use **Comigo** para guardar um acompanhamento. Se o agente voltar a trabalhar ou fizer uma pergunta, o cartão mostra o estado atual e mantém a marcação. **Resolver** encerra a pendência local da resposta atual. Para desfazer, ative **⋯ → Mostrar resolvidas** e clique em **Reabrir**.
+
+### Organizar sessões
+
+- O filtro de **grupos** considera pessoais os projetos em pastas como `Personal` e `Pessoal`. Outros projetos em `Projects`, `Work` ou `Trabalho` entram em Trabalho. Os demais ficam sem grupo. Use o botão direito no cartão ou o menu da conversa para corrigir o grupo.
+- Para definir a **prioridade**, use a bandeira ou o botão direito e escolha **Urgente**, **Alta**, **Normal** ou **Baixa**. Toda sessão começa em Normal. A escolha vale para os próximos turnos.
+- Em **Etiquetas**, digite os nomes separados por vírgulas, como `PR, Backend`. Salve o campo vazio para removê-las. O modo privado oculta as etiquetas e desativa a edição delas.
+- O botão **↑↓** permite ordenar por prioridade, primeira etiqueta em ordem alfabética, estado ou atividade recente. A escolha fica salva. Por padrão, a prioridade vem primeiro, com desempate por estado e atividade recente. As resolvidas ficam no fim.
+
+### Faixa, monitor e idioma
+
+O indicador na barra de menus soma as pendências de todos os grupos. Clique para fixar ou recolher o painel. Use o botão direito para abrir as opções. O ícone do olho oculta títulos, pastas, etiquetas e mensagens. Com a prévia ativa, o painel mostra até duas linhas da última mensagem disponível.
+
+Arraste pelos **seis pontos à esquerda** da faixa, aberta ou recolhida, inclusive para outro monitor. A posição fica salva em relação à área útil da tela e acompanha mudanças de resolução e de tamanho do painel. Se o monitor for desconectado, a faixa aparece na tela principal e volta ao monitor escolhido quando ele estiver disponível. Use **⋯ → Tela** para trocar de monitor ou **⋯ → Voltar ao topo central** (*Move to Top Center*) para recentralizar.
+
+Em **⋯ → Idioma** (*Language*), escolha **Seguir o sistema**, **Português**, **English** ou **Español**. A troca é imediata e fica salva. No modo automático, o app usa o primeiro idioma compatível da lista do macOS. Se nenhum for compatível, usa o inglês. Títulos, mensagens e etiquetas mantêm o idioma original.
+
+## Quais sessões o clique abre
+
+| Origem | Como o SessionShelf localiza a sessão |
+| --- | --- |
+| Codex no app ChatGPT | Usa o ID da conversa no índice local do Codex. |
+| Claude Desktop, aba Code | Usa o ID local da sessão para abrir a aba Code. |
+| Claude Code no terminal | Procura a aba ou o painel pelo processo e pelo identificador do terminal (TTY) no Terminal ou iTerm2. |
+| Codex no terminal | Procura o processo com o histórico da sessão aberto e um TTY identificável. No iTerm2 também pode reconhecer o ID no título. |
+
+Se a aba não puder ser identificada, use **Copiar retomada** e cole o comando no terminal, na pasta do projeto. Antes de executá-lo, confira se a sessão ainda está rodando em outra janela. A retomada depende da ferramenta de linha de comando instalada e do histórico local. O SessionShelf não digita comandos, não responde a perguntas nem concede permissões em seu nome.
+
+### Se a aba do terminal não abrir
+
+O macOS pode pedir permissão de **Automação** no primeiro acesso ao Terminal ou iTerm2. A fila continua funcionando mesmo se você recusar. Para rever a permissão, abra **Ajustes do Sistema → Privacidade e Segurança → Automação**.
+
+Quando vários clientes do Codex compartilham um servidor, o processo que mantém o histórico aberto pode ser o mesmo para várias abas. No iTerm2, use `/title` no Codex e inclua `thread-id` no título. O app só usa essa alternativa se encontrar o ID em um único painel que esteja executando o Codex. A pasta do projeto sozinha não identifica a aba.
+
+A navegação até a aba exata ainda não está disponível em tmux, cmux, terminais integrados a IDEs, SSH ou sessões encerradas.
+
+## Dados locais e limites
+
+O SessionShelf funciona sem conta adicional. A cada dois segundos, consulta os registros locais em segundo plano. O acesso ao SQLite é somente leitura. O app não altera a configuração do Claude ou do Codex, não instala *hooks* e não usa telemetria, cliente de rede ou serviço externo de resumo.
+
+- Para o **Codex**, lê os bancos locais em `~/.codex/` e, para históricos antigos, os últimos 512 KiB do arquivo de sessão.
+- Para o **Claude Code**, lê os registros em `~/Library/Application Support/Claude/claude-code-sessions` e `~/.claude/sessions`, além dos últimos 256 KiB das transcrições principais em `~/.claude/projects`.
+- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda IDs, grupos, prioridades, etiquetas, marcações e um hash da revisão. As etiquetas ficam em texto simples no Mac. O arquivo não inclui conversas nem caminhos dos projetos.
+- As preferências de idioma, ordenação, posição, monitor e privacidade ficam no `UserDefaults`. O macOS gerencia o início automático.
+
+Os formatos internos podem mudar. O app deduz o estado de cada sessão pelos dados disponíveis. Uma aprovação que só existe na memória do cliente pode passar despercebida. Uma pergunta em texto comum pode aparecer como **Revisar**. A fila cobre as sessões locais dos agentes e pode não incluir chats comuns do Claude ou ChatGPT, tarefas exclusivamente remotas ou configurações em diretórios personalizados.
+
+### Diagnóstico e testes
+
+- `make diagnose` consulta as últimas 24 horas e informa idioma, contagens, estados, registro dos links e tempo de leitura, sem abrir conversas. Revise a saída antes de compartilhá-la.
+- `make test` usa bancos e transcrições fictícios para testar a fila e a navegação. Também compila os AppleScripts, renderiza a interface e simula o arraste e a restauração da posição em um painel oculto com preferências isoladas. Dispensa o XCTest.
+
+### Desinstalar
+
+Se ativou o início automático, desmarque **⋯ → Abrir ao iniciar sessão**. Encerre o SessionShelf e mova `~/Applications/SessionShelf.app` para a Lixeira. Para apagar também as marcações e etiquetas, remova `~/Library/Application Support/SessionShelf/`.

@@ -11,12 +11,13 @@ func check(_ condition: Bool, _ message: String) throws {
 
 do {
     try testLocalization()
+    try testLoginItem()
     try testShelf()
     try testShelfPosition()
     try testTitles()
     try testClaudeReader()
     try testCodexReader()
-    print("OK · Fila, armazenamento, links e leitores locais")
+    print("OK · Fila, armazenamento, início automático, links e leitores locais")
 } catch {
     fputs("FALHA · \(error)\n", stderr)
     exit(1)

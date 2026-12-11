@@ -1,88 +1,91 @@
 # SessionShelf
 
-Uma faixa flutuante no Mac para acompanhar o que o Claude Code e o Codex estão fazendo e o que ficou para você resolver.
+**See which Claude Code and Codex sessions need you, right on your Mac.**
 
-![Faixa expandida com dados fictícios](docs/expanded.png)
+SessionShelf is a floating macOS panel for desktop and terminal sessions. It shows which agents are running, which have finished, and which are waiting for a reply. Hover to read the last message, then click a card to jump back in.
 
-A faixa ocupa 36 pontos quando recolhida. Passe o mouse para ler a última mensagem, clique em um cartão para ir à sessão e use o alfinete para manter o painel aberto. A fila é local e funciona sem conta adicional.
+[Install](#install) · [Try it in two minutes](#try-it-in-two-minutes) · [Report a problem](https://github.com/josefelipetto/SessionShelf/issues/new) · [Português](README.pt-BR.md)
 
-![Faixa compacta com o total de pendências e as sessões em processamento](docs/compact.png)
+<img src="docs/expanded-en.png" width="748" alt="An urgent Claude Code question about rate limits, a Codex review and two running tasks. The selected card shows the last message and available actions.">
 
-## Posição e monitor
+The compact shelf keeps pending decisions separate from work still in progress. Click the running count to see only active sessions.
 
-Arraste pelos **seis pontos à esquerda** da faixa, aberta ou recolhida. Solte no lugar desejado, inclusive em outro monitor. A faixa salva a posição e a tela automaticamente. Ao abrir, recolher ou mudar a resolução, ela mantém a posição proporcional na área útil da tela.
+<img src="docs/compact-en.png" width="446" alt="Compact shelf showing pending and running counts, priority dots and session shortcuts.">
 
-Se você desconectar o monitor escolhido, a faixa aparece na tela principal e volta ao monitor anterior quando ele estiver disponível. Para trocar de tela pelo menu, use **⋯ → Tela**. Para centralizar a faixa no alto do monitor atual, use **⋯ → Voltar ao topo central** ou **Move to Top Center** em inglês.
+## Install
 
-## Idioma
+You’ll need macOS 14 or later, Apple’s Command Line Tools with Swift 5.10 or later, and at least one local Claude Code or Codex session to see real activity. If you need the developer tools, run `xcode-select --install` in Terminal and finish the installer first.
 
-Em **⋯ → Idioma**, escolha **Seguir o sistema**, **Português**, **English** ou **Español**. Em inglês o menu se chama **Language**. A troca é imediata e a escolha fica salva. Na seleção automática, o app usa o primeiro idioma compatível da lista do macOS e recorre ao inglês se a lista não tiver nenhum dos três.
-
-Títulos, mensagens e etiquetas escritas por você mantêm o idioma original.
-
-## Onde funciona
-
-| Origem | Identificação | Ao clicar |
-| --- | --- | --- |
-| Codex no app ChatGPT | Conversa local no índice do Codex | Abre a conversa pelo ID |
-| Claude Desktop, aba Code | ID da sessão do aplicativo | Abre a sessão local na aba Code |
-| Claude Code no terminal | Registro do processo e histórico da CLI | Procura a aba pelo PID e TTY no Terminal ou iTerm2 |
-| Codex no terminal | Índice e histórico do Codex | Procura o processo com o histórico aberto e um TTY identificável. No iTerm2 também pode reconhecer o ID no título |
-
-Quando a aba não pode ser identificada, use **Copiar retomada** e cole o comando na pasta do projeto. O app não digita no terminal, não responde a perguntas nem concede permissões em seu nome. Antes de retomar, verifique se a sessão ainda está executando em outra janela.
-
-## Instalar e testar
-
-Requer macOS 14 ou posterior, Swift 5.10 ou posterior e as ferramentas de linha de comando da Apple. Sem dependências externas. Para atualizar uma cópia instalada, saia primeiro pelo menu do SessionShelf.
+With GitHub access to this repository, run these commands in Terminal.
 
 ```sh
-make test
+git clone https://github.com/josefelipetto/SessionShelf.git
+cd SessionShelf
 make install
 ```
 
-O instalador gera o ícone, assina localmente o pacote e abre `~/Applications/SessionShelf.app`. Não configura início automático e não modifica os arquivos de configuração do Claude ou do Codex. A assinatura é ad hoc, sem notarização da Apple.
+The installer builds the app locally, signs it with an ad hoc signature and opens `~/Applications/SessionShelf.app`. Look near the top of the screen or in the menu bar. The app has no Dock icon. The build has no third-party dependencies and is not notarized by Apple.
 
-- `make run` abre a compilação de produção em `build/` sem instalar.
-- `make diagnose` lê as últimas 24 horas e informa apenas contagens, estados, registro dos links e tempo de leitura. Não abre conversas.
-- `make test` usa bancos e transcrições sintéticos, testa a fila e os roteadores, compila os AppleScripts e renderiza a interface com exemplos fictícios. Também simula o arraste e a restauração da posição em um painel oculto, com preferências isoladas. Não precisa de XCTest ou do Xcode completo.
-- `make demo` gera prévias em `.build/previews/`. Não usa dados reais.
+**Open at login** is optional. Choose **⋯ → Open at Login** in the shelf or right-click the menu bar icon. A checkmark means macOS will open SessionShelf when you sign in. If approval is required, select the item to open Login Items in System Settings. Select the checked item again to turn it off.
 
-## Usar no dia a dia
+If macOS can’t confirm the change, click **Open Login Items** in the alert. Under **Open at Login**, use **+** to add `~/Applications/SessionShelf.app` or **−** to remove it.
 
-- **Responder** sinaliza uma pergunta ou aprovação detectada. **Falhou** indica que o turno terminou com erro.
-- **Revisar** significa que o agente terminou uma resposta. Abrir a conversa não elimina a pendência. Na primeira execução, respostas anteriores no período selecionado também entram na fila.
-- **Comigo** mantém a sessão na fila além do período selecionado enquanto estiver disponível na origem. Uma pergunta ou execução em andamento preserva seu indicador próprio e mostra um marcador.
-- **Resolver** encerra a pendência local da resposta atual. Um novo resultado reaparece. Em **Mostrar resolvidas**, clique em **Reabrir** para desfazer.
-- **Processando** e **Em pausa** não contam como decisões pendentes. O contador verde mostra quantos agentes estão trabalhando no grupo selecionado, mesmo nas páginas seguintes. Clique nele para ver só essas sessões. O filtro sai ao recolher o painel ou quando a última execução acaba.
+## Try it in two minutes
 
-### Prioridades e etiquetas
+1. Start a small task in Codex or Claude Code. Look for **Running** on the shelf. Local activity refreshes every two seconds.
+2. Hover over the shelf. When the agent finishes, check the preview, then click its card. Did you land in the right conversation or terminal tab?
+3. Give a session **Urgent** priority, add a tag like `QA`, and try sorting with **↑↓**. Click **Resolve** when you’re done. The next response brings the session back.
+4. Drag the six dots on the left to another spot or display. Quit and reopen SessionShelf to check that it remembers the position.
 
-Selecione o cartão com o mouse e abra a bandeira para escolher **Urgente**, **Alta**, **Normal** ou **Baixa**. A prioridade inicial é Normal. O menu do botão direito também oferece essas opções. A prioridade permanece na sessão durante novos turnos.
+[Share feedback or report a bug](https://github.com/josefelipetto/SessionShelf/issues/new). Please include your macOS version, the agent, the desktop app or terminal you used, and what you expected to happen. Remove private messages, project paths and session IDs before sharing screenshots or logs.
 
-Em **Etiquetas**, digite nomes separados por vírgulas, por exemplo *PR, Backend*. Para removê-los, salve o campo vazio. O modo privado oculta as etiquetas e desativa a edição delas.
+## What you can do
 
-O botão **↑↓** ordena por prioridade, primeira etiqueta em ordem alfabética, status ou atividade mais recente. A escolha fica salva. Por padrão, prioridades mais altas vêm antes e o desempate usa o estado da sessão e a atividade recente. Ao incluir as resolvidas, elas ficam no fim.
+| Goal | How |
+| --- | --- |
+| Find the next decision | **Reply** flags a detected question or approval. **Review** means a response is ready. **Failed** marks a turn that ended with an error. |
+| Keep track of follow-ups | **Mine** keeps a session in the queue beyond the selected time range. **Show resolved** lets you reopen a decision. Opening a card alone keeps it pending. |
+| Organize a busy queue | Choose Urgent, High, Normal or Low. Add comma-separated tags. Sort by priority, first tag, status or recent activity. Right-click a card to override its folder-based Work or Personal group. |
+| Present your screen | Click the eye for **Private mode** to hide titles, project folders, messages and tags. Status and priority remain visible. |
+| Arrange the shelf | Pin it open, drag it between displays or select **⋯ → Move to Top Center**. The menu also lets you choose a time range from eight hours to seven days. |
+| Choose a language | SessionShelf follows the first supported system language. Switch instantly between English, Portuguese and Spanish under **⋯ → Language**. Messages stay in their original language. |
 
-O indicador da barra de menus conta as pendências de todos os grupos. Um clique fixa ou recolhe o painel. O botão direito abre opções de monitor, privacidade, período de 8 horas a 7 dias e saída. O olho oculta títulos, pastas e mensagens. A prévia mostra até duas linhas da última mensagem disponível.
+<details>
+<summary>See the running filter and private mode</summary>
 
-A classificação usa as pastas do projeto. Caminhos com `Personal` ou `Pessoal` são pessoais. Outros projetos sob `Projects`, `Work` ou `Trabalho` entram em Trabalho. O restante fica sem grupo. Para corrigir uma sessão, use o botão direito no cartão ou o menu de três pontos da própria conversa.
+### Running sessions
 
-## Terminal
+<img src="docs/processing-en.png" width="748" alt="The Running filter shows just the sessions that are still working.">
 
-O macOS pode pedir permissão de Automação ao focar o Terminal ou iTerm2 pela primeira vez. Sem essa permissão, a leitura da fila continua funcionando. Em caso de recusa, confira Ajustes do Sistema → Privacidade e Segurança → Automação.
+### Private mode
 
-Quando vários clientes do Codex compartilham um servidor, o dono do arquivo pode não identificar o terminal. Para ajudar o iTerm2 a distinguir as sessões, inclua o campo `thread-id` no título do Codex com `/title`. A alternativa por título exige uma única correspondência de ID em um painel que esteja executando o Codex. Não se usa o diretório como prova de qual aba selecionar.
+<img src="docs/private-en.png" width="748" alt="Private mode hides the conversation titles and message preview while keeping status and priority visible.">
 
-A navegação exata em tmux, cmux, terminais integrados a IDEs, SSH ou sessões já encerradas não está implementada. A operação de retomada depende da CLI instalada e do histórico local.
+All screenshots use fictional sessions.
 
-## Dados e limites
+</details>
 
-Os leitores consultam os registros locais a cada dois segundos, em uma fila separada da interface. O acesso ao SQLite é somente leitura. O app não tem telemetria, cliente de rede, hooks instalados ou serviço externo de resumo.
+## Compatibility
 
-- Codex usa os bancos locais em `~/.codex/` e, para históricos antigos, os últimos 512 KiB do arquivo de sessão.
-- Claude usa os registros de `~/Library/Application Support/Claude/claude-code-sessions`, os processos em `~/.claude/sessions` e os últimos 256 KiB das transcrições principais em `~/.claude/projects`.
-- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda identificadores, grupos, prioridades, etiquetas, marcações e um hash de revisão. As etiquetas ficam em texto simples neste Mac. Preferências de idioma, ordenação, posição, monitor e privacidade ficam em UserDefaults. Conversas e caminhos de projeto não são copiados para o arquivo de decisões.
+| Source | What happens when you click |
+| --- | --- |
+| Codex desktop | Opens the local conversation by thread ID. |
+| Claude Desktop, Code tab | Opens the corresponding local Claude Code session. |
+| Codex CLI or Claude Code CLI | Tries to focus the matching Terminal tab or iTerm2 pane. If the match is uncertain, use **Copy resume command** in the project directory. |
 
-Esses formatos internos podem mudar. O estado é inferido a partir dos registros disponíveis. Uma aprovação que existe apenas na memória do cliente pode não aparecer. Uma pergunta em texto comum pode aparecer como revisão. A fila não representa o histórico inteiro de chats comuns do Claude ou do ChatGPT, tarefas exclusivamente remotas ou diretórios de configuração personalizados.
+macOS may ask for Automation permission the first time you focus a terminal. You can review it in **System Settings → Privacy & Security → Automation**. The queue works without this permission. SessionShelf never types commands or answers approvals for you.
 
-Para remover, encerre o app e mova o pacote para a Lixeira. Para apagar também as marcações, remova a pasta de suporte do SessionShelf.
+Exact tab navigation is unavailable for tmux, cmux, IDE terminals, SSH and closed tabs. Shared Codex servers can also make tab matching ambiguous. In iTerm2, adding `thread-id` to the Codex title with `/title` can help identify the right pane. Check whether the session is already running before resuming it.
+
+## Privacy and limits
+
+SessionShelf reads local Codex and Claude Code records on your Mac. It opens SQLite databases in read-only mode, sends no telemetry and requires no extra account. Status is inferred from local events. A prompt that exists only in the agent’s UI may be missed, and a plain-text question may show up as **Review**. Remote-only tasks, custom configuration directories and general ChatGPT or Claude chats are outside the supported scope.
+
+Local decisions, session IDs, groups, priorities, tags and revision hashes live in `~/Library/Application Support/SessionShelf/decisions.json`. Tags are plain text. The file contains no message bodies or project paths. Display and language preferences use macOS defaults. The Open at Login setting is managed by macOS.
+
+## Update, troubleshoot or remove
+
+- **Update** by quitting SessionShelf from its menu, then running `git pull --ff-only` and `make install` in your checkout.
+- **Missing a session?** Check the selected group and time range. Run `make diagnose` for a local 24-hour summary without message text.
+- **Run the checks** with `make test`. The tests use synthetic sessions and a simulated login service. Run `make demo` to render the screenshots in `.build/previews/`.
+- **Uninstall** by turning off Open at Login, quitting the app and moving it to the Trash. To erase saved decisions as well, delete the SessionShelf folder under `~/Library/Application Support/`.

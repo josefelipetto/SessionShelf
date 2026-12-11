@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import ShelfCore
 import SwiftUI
 
@@ -7,6 +8,15 @@ func diagnose() -> Int32 {
     let selected = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "") ?? .system
     Localization.language = selected
     print("Idioma · \(selected.rawValue) → \(selected.resolved().rawValue) · \(Stage.running.label)")
+    if Bundle.main.bundleURL.pathExtension == "app" {
+        switch SMAppService.mainApp.status {
+        case .enabled: print("Login · enabled")
+        case .requiresApproval: print("Login · requiresApproval")
+        case .notRegistered: print("Login · notRegistered")
+        case .notFound: print("Login · notFound")
+        @unknown default: print("Login · unknown")
+        }
+    }
     let scanner = Scanner()
     var issues = 0
     for _ in 0..<2 {
@@ -118,6 +128,58 @@ func renderDemo(to folder: URL) throws {
         store.language = language
         try snapshot("busy-" + language.rawValue)
     }
+
+    // Keep the README examples independent of the user's language and session history.
+    let previousLanguage = store.language
+    defer { store.language = previousLanguage }
+    store.language = .en
+    let examples = englishExamples()
+    store.loadPreview(examples.map(\.session))
+    for example in examples {
+        guard let row = store.rows.first(where: { $0.id == example.session.id }) else {
+            throw CocoaError(.coderInvalidValue)
+        }
+        store.apply(.priority(example.priority), to: row)
+        store.apply(.tags(example.tags), to: row)
+    }
+    precondition(store.rows.map(\.stage) == [.waiting, .review, .running, .running])
+    store.select(store.rows[0])
+    try snapshot("expanded-en")
+    store.setExpanded(false)
+    try snapshot("compact-en")
+    store.setExpanded(true)
+    store.privacy = true
+    try snapshot("private-en")
+    store.privacy = false
+    store.toggleProcessing()
+    precondition(store.processingOnly && store.rows.count == 2)
+    try snapshot("processing-en")
+}
+
+private func englishExamples() -> [(session: Session, priority: Priority, tags: [String])] {
+    let now = Date()
+    func sample(_ suffix: String, _ provider: Provider, _ status: SessionStatus, _ minutes: Int,
+                _ title: String, _ project: String, _ message: String, terminal: Bool = false) -> Session {
+        let prefix = provider == .claude && !terminal ? "local_" : ""
+        let id = prefix + "00000000-0000-4000-8000-00000000" + suffix
+        return Session(provider: provider, externalID: id, title: title, directory: project,
+                       message: message, status: status, updatedAt: now.addingTimeInterval(-60 * Double(minutes)),
+                       revision: id, terminal: terminal ? TerminalInfo(pid: nil) : nil)
+    }
+    return [
+        (sample("a72f", .claude, .waiting, 2, "Handle rate limits", "/Work/billing-api",
+                "The server returned HTTP 429. Should I use its Retry-After header or keep our 30-second delay?"),
+         .urgent, ["API"]),
+        (sample("b193", .codex, .review, 8, "PR #482 · Webhooks", "/Work/billing-api",
+                "I found a race in the duplicate event check and added a test that reproduces it.", terminal: true),
+         .high, ["Payments", "PR"]),
+        (sample("27ce", .claude, .running, 1, "Checkout smoke tests", "/Work/storefront",
+                "Guest checkout passed in Chrome and Safari. I’m testing saved cards and discount codes next.", terminal: true),
+         .normal, ["QA", "Browser"]),
+        (sample("9d04", .codex, .running, 4, "Rebuild search index", "/Personal/notes",
+                "I’m indexing the Markdown files and checking that renamed notes still appear in search results."),
+         .low, ["Search"])
+    ]
 }
 
 /// Deliver local AppKit events to the real grip without displaying a window,

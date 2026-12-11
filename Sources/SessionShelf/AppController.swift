@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 import ShelfCore
 
@@ -160,6 +161,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         option(L("Modo privado"), "privacy", check: store.privacy)
         option(L("Mostrar resolvidas"), "resolved", check: store.showResolved)
         menu.addItem(languageMenuItem())
+        let login = SMAppService.mainApp.status
+        let loginTitle = login == .requiresApproval ? L("Abrir ao iniciar sessão (requer aprovação)…") : L("Abrir ao iniciar sessão")
+        option(loginTitle, "login", check: login == .enabled)
         option(L("Atualizar agora"), "refresh")
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: L("Atividade recente")))
@@ -209,6 +213,25 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.language = language
     }
 
+    private func setOpenAtLogin(_ enabled: Bool) {
+        do {
+            let status = try SMAppService.mainApp.setOpenAtLogin(enabled)
+            if enabled && status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = L("Não foi possível alterar o início automático.")
+            let help = L("Nos Itens de Início, use + para adicionar o SessionShelf ou − para removê-lo.")
+            alert.informativeText = error is LoginItemError ? help : help + "\n\n" + error.localizedDescription
+            alert.addButton(withTitle: L("Abrir Itens de Início"))
+            alert.addButton(withTitle: L("Cancelar")).keyEquivalent = "\u{1b}"
+            alert.window.level = .modalPanel
+            alert.window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn { SMAppService.openSystemSettingsLoginItems() }
+        }
+    }
+
     @objc private func choose(_ item: NSMenuItem) {
         switch item.representedObject as? String {
         case "hidden": store.toggleHidden()
@@ -217,6 +240,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.togglePin()
         case "privacy": store.privacy.toggle()
         case "resolved": store.showResolved.toggle()
+        case "login":
+            let enable = item.state != .on
+            DispatchQueue.main.async { [weak self] in self?.setOpenAtLogin(enable) }
         case "refresh": store.refresh()
         case "hours": store.hours = item.tag
         case "display": panel.screenID = UInt32(item.tag); placePanel()

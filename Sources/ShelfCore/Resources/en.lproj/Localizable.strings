@@ -100,6 +100,11 @@
 "Principal" = "Main display";
 "Idioma" = "Language";
 "Seguir o sistema" = "Use system language";
+"Abrir ao iniciar sessão" = "Open at Login";
+"Abrir ao iniciar sessão (requer aprovação)…" = "Open at Login (Approval Required)…";
+"Não foi possível alterar o início automático." = "Couldn’t change the Open at Login setting.";
+"Abrir Itens de Início" = "Open Login Items";
+"Nos Itens de Início, use + para adicionar o SessionShelf ou − para removê-lo." = "In Login Items, use + to add SessionShelf or − to remove it.";
 "Sair do SessionShelf" = "Quit SessionShelf";
 "Não foi possível ler as decisões locais. Arquivo preservado." = "Couldn’t load saved choices. The original file is unchanged.";
 "Erro ao salvar a decisão neste Mac." = "Couldn’t save your choice on this Mac.";
