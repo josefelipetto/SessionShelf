@@ -246,8 +246,18 @@ private func checkPanelDrag() throws {
         let initial = panel.frame
         let grab = NSPoint(x: expanded ? 22 : 20, y: size.height - (expanded ? 21 : 18))
         let start = panel.convertPoint(toScreen: grab)
-        precondition(!(host.hitTest(NSPoint(x: 65, y: grab.y)) is ShelfDragRegion.Region))
-        precondition(!(host.hitTest(NSPoint(x: size.width - 20, y: grab.y)) is ShelfDragRegion.Region))
+        precondition(panel.isDragHandle(at: grab))
+        precondition(!panel.isDragHandle(at: NSPoint(x: 65, y: grab.y)))
+        precondition(!panel.isDragHandle(at: NSPoint(x: size.width - 20, y: grab.y)))
+        if expanded { precondition(!panel.isDragHandle(at: NSPoint(x: 30, y: size.height - 80))) }
+        func checkHeaderGaps(in view: NSView) {
+            if view is ShelfDragRegion.Region, !view.bounds.isEmpty {
+                let middle = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+                precondition(panel.isDragHandle(at: view.convert(middle, to: nil)))
+            }
+            view.subviews.forEach(checkHeaderGaps)
+        }
+        checkHeaderGaps(in: host)
         func send(_ type: NSEvent.EventType, at point: NSPoint) throws {
             guard let event = NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: point),
                 modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

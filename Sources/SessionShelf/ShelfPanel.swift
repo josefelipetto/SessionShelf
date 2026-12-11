@@ -52,8 +52,23 @@ final class ShelfPanel: NSPanel {
         setFrame(position?.frame(size: size, in: bounds) ?? initial, display: true, animate: false)
     }
 
+    func isDragHandle(at pointInWindow: NSPoint) -> Bool {
+        guard let root = contentView else { return false }
+        if root.hitTest(pointInWindow) is ShelfDragRegion.Region { return true }
+        // Some SwiftUI hosts report themselves as the hit on a represented
+        // NSView. Only fall back to the visible geometry of actual drag grips.
+        func containsGrip(_ view: NSView) -> Bool {
+            guard !view.isHidden && view.alphaValue > 0 else { return false }
+            if view is ShelfDragRegion.Region {
+                return view.bounds.intersection(view.visibleRect).contains(view.convert(pointInWindow, from: nil))
+            }
+            return view.subviews.contains(where: containsGrip)
+        }
+        return containsGrip(root)
+    }
+
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown, contentView?.hitTest(event.locationInWindow) is ShelfDragRegion.Region {
+        if event.type == .leftMouseDown, isDragHandle(at: event.locationInWindow) {
             grabOffset = event.locationInWindow
             moved = false
             dragChanged()
