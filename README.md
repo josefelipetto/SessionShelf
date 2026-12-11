@@ -6,9 +6,9 @@ SessionShelf brings your Claude Code and Codex sessions from desktop apps and te
 
 [Install](#install) · [Try it in two minutes](#try-it-in-two-minutes) · [Report a problem](https://github.com/josefelipetto/SessionShelf/issues/new) · [Português](README.pt-BR.md)
 
-[![Codex and Claude Code run side by side. A pull request review stays pending until you click Close.](docs/session-shelf.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4)
+[![A starred Codex review moves to the front. Its card menu shows priorities and tags. The shelf expands to twelve sessions.](docs/session-shelf.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4)
 
-*Fictional sessions* · [Watch the demo (15s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4) · [Screenshot](docs/expanded-en.png)
+*Fictional sessions* · [Watch the demo (24s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4) · [Screenshot](docs/expanded-en.png)
 
 ## Read now, follow up later
 
@@ -16,7 +16,7 @@ Codex flags a bug in PR #482. You open the review, then switch to Claude Code to
 
 Click the **star** to keep that session at the front, even beyond the selected time range. When you’ve dealt with the bug, click **Close** to take the card off the shelf. The conversation stays open in your agent. Its next reply brings the card back with its star.
 
-The compact shelf counts pending decisions separately from running sessions. Hover to preview the latest message, then click a card to jump back in.
+A blue dot marks a session waiting for your reply (**Reply**). A spinning ring means the agent is working (**Running**). Both appear on the cards and their compact shortcuts. With **Reduce Motion** enabled in macOS, the ring stays still. Hover to preview the latest message, then click a card to jump back in.
 
 <img src="docs/compact-en.png" width="446" alt="Compact shelf showing pending and running counts, priority dots and session shortcuts.">
 

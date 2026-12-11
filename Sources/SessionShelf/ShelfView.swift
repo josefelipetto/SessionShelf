@@ -4,7 +4,7 @@ import ShelfCore
 extension Stage {
     var color: Color {
         switch self {
-        case .waiting: return Color(red: 1, green: 0.71, blue: 0.32)
+        case .waiting: return Color(red: 0.40, green: 0.72, blue: 1.0)
         case .failed: return Color(red: 1, green: 0.46, blue: 0.49)
         case .review: return Color(red: 0.68, green: 0.73, blue: 1)
         case .running: return Color(red: 0.37, green: 0.86, blue: 0.82)
@@ -154,9 +154,8 @@ struct ShelfView: View {
             }
             ForEach(store.rows.prefix(compactLimit)) { row in
                 Button { store.open(row) } label: {
-                    Image(systemName: row.stage.symbol)
+                    SessionStateMark(stage: row.stage)
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(row.stage.color)
                         .frame(width: 20, height: 20)
                         .background(row.stage.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
                         .overlay(alignment: .topTrailing) {
@@ -270,21 +269,13 @@ struct ShelfView: View {
         return ZStack {
             Button { store.open(row) } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 5) {
-                            if row.stage == .running { ProcessingMark() }
-                            else { Image(systemName: row.stage.symbol) }
-                            Text(row.stage.label)
-                        }.fixedSize()
-                        Text(row.stage.label).lineLimit(1).minimumScaleFactor(0.9)
-                    }
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
-                    .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-                    .padding(.trailing, 22)
+                    if !dense { cardStatus(row).padding(.trailing, 22) }
                     Text(displayTitle(row)).font(.system(size: 13, weight: .semibold))
                         .lineLimit(dense ? 3 : 2).truncationMode(.tail).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.trailing, dense ? 20 : 0)
                     Spacer(minLength: 0)
+                    if dense { cardStatus(row) }
                     HStack(spacing: 4) {
                         if !dense { Image(systemName: row.session.terminal == nil ? "macwindow" : "terminal") }
                         Text(row.session.provider.name).lineLimit(1)
@@ -325,6 +316,15 @@ struct ShelfView: View {
         .contextMenu { context(row) }
     }
 
+    private func cardStatus(_ row: Row) -> some View {
+        HStack(spacing: 5) {
+            SessionStateMark(stage: row.stage)
+            Text(row.stage.label).lineLimit(1)
+        }
+        .font(.system(size: 11, weight: .semibold)).foregroundStyle(row.stage.color)
+        .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+    }
+
     private func timestamp(_ row: Row) -> some View {
         TimelineView(.periodic(from: .now, by: 60)) { clock in
             Text(age(row.session.updatedAt, now: clock.date)).font(.system(size: 10))
@@ -343,7 +343,10 @@ struct ShelfView: View {
     private func detail(_ row: Row) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                Label(row.stage.label, systemImage: row.stage.symbol).foregroundStyle(row.stage.color)
+                HStack(spacing: 5) {
+                    SessionStateMark(stage: row.stage)
+                    Text(row.stage.label)
+                }.foregroundStyle(row.stage.color)
                 Text("·")
                 Text(row.group.label)
                 if !store.privacy && !row.session.directory.isEmpty {

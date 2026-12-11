@@ -6,9 +6,9 @@ O SessionShelf reúne as sessões do Claude Code e do Codex, tanto dos aplicativ
 
 [Instalar no Mac](#instalar-no-mac) · [Primeiro teste](#primeiro-teste) · [Relatar um problema](https://github.com/josefelipetto/SessionShelf/issues/new) · [English](README.md)
 
-[![Codex e Claude Code trabalham em paralelo. A revisão de uma PR fica pendente até você clicar em Fechar.](docs/session-shelf-pt.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4)
+[![A revisão do Codex vai para o início ao receber uma estrela. O menu do cartão mostra prioridades e etiquetas. A faixa se expande para doze sessões.](docs/session-shelf-pt.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4)
 
-*Sessões fictícias* · [Ver demonstração (15 s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4) · [Captura de tela](docs/expanded.png)
+*Sessões fictícias* · [Ver demonstração (24 s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4) · [Captura de tela](docs/expanded.png)
 
 ## Leia agora, resolva depois
 
@@ -16,7 +16,7 @@ O Codex encontrou um bug na PR #482. Você abre a revisão e, logo em seguida, t
 
 Clique na **estrela** para manter a sessão no início da fila, mesmo depois do período selecionado. Quando corrigir o bug, clique em **Fechar** para tirar o cartão da faixa. A conversa continua aberta no agente. Na próxima resposta, o cartão volta com a estrela.
 
-Mesmo recolhida, a faixa mostra separadamente quantas pendências você tem e quantos agentes ainda estão trabalhando. Passe o mouse sobre um cartão para ler a última mensagem e clique para voltar à sessão.
+O ponto azul indica que a sessão aguarda sua resposta (**Responder**). O anel gira enquanto o agente trabalha (**Processando**). Os dois aparecem nos cartões e nos atalhos da faixa recolhida. Com **Reduzir movimento** ativado no macOS, o anel fica parado. Passe o mouse sobre um cartão para ler a última mensagem e clique para voltar à sessão.
 
 ![Faixa compacta com duas pendências e uma sessão em processamento](docs/compact.png)
 

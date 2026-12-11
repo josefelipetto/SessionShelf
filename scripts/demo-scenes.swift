@@ -3,7 +3,7 @@
 //     scripts/demo-scenes.swift Sources/SessionShelf/{Store,ShelfView,ShelfPanel,SessionLabels}.swift \
 //     .build/debug/ShelfCore.build/*.swift.o -lsqlite3 -o .build/debug/demo-scenes
 //   .build/debug/demo-scenes .build/movie/assets
-// scripts/render-demo-video.sh consumes <output>/{en,pt}/{working,ready,selected,compact,resolved}.png.
+// scripts/render-demo-video.sh composites the shelf snapshots under <output>/{en,pt}/.
 // Requires a macOS graphical session. No windows are shown and no real sessions are read.
 import AppKit
 import SwiftUI
@@ -105,32 +105,150 @@ struct DemoScenes {
         try save("ready", ids, stages: readyStages, selected: ids[0], pending: 2, running: 2)
 
         let review = store.rows[1]
-        // In a demo store, open selects the row without launching an outside app.
-        store.open(review)
-        try save("selected", ids, stages: readyStages, selected: ids[1], pending: 2, running: 2)
-        store.setExpanded(false)
-        try save("compact", ids, stages: readyStages, selected: ids[0], pending: 2, running: 2, expanded: false)
-
-        store.setExpanded(true)
         store.select(review)
+        try save("selected", ids, stages: readyStages, selected: ids[1], pending: 2, running: 2)
+        store.apply(.setFavorite(true), to: review)
+        let starred = [ids[1], ids[0], ids[2], ids[3]]
+        let stages: [Stage] = [.review, .waiting, .running, .running]
+        precondition(store.rows[0].isFavorite)
+        try save("favorite", starred, stages: stages, selected: ids[1], pending: 2, running: 2)
+        try snapshot(store, to: folder.appendingPathComponent("menu.png"), menu: .card)
+        try snapshot(store, to: folder.appendingPathComponent("priority.png"), menu: .priority)
+
+        let tag = language == .pt ? "Pagamentos" : "Payments"
+        store.apply(.priority(.urgent), to: review)
+        precondition(store.rows[0].priority == .urgent && store.rows[0].tags == ["PR", tag])
+        try save("organized", starred, stages: stages, selected: ids[1], pending: 2, running: 2)
+        store.setExpanded(false)
+        try save("compact", starred, stages: stages, selected: ids[1], pending: 2, running: 2, expanded: false)
+        store.setExpanded(true)
         store.apply(.resolve, to: review)
-        try save("resolved", [ids[0], ids[2], ids[3]], stages: [.waiting, .running, .running],
+        try save("closed", [ids[0], ids[2], ids[3]], stages: [.waiting, .running, .running],
                  selected: ids[0], pending: 1, running: 2)
+
+        let original = review.session
+        let followUp = Session(provider: original.provider, externalID: original.externalID,
+            title: original.title, directory: original.directory,
+            message: language == .pt ? "O teste passou. Cada pedido é cobrado uma vez."
+                                     : "The test passed. Each order is charged once.",
+            status: .review, updatedAt: now, revision: "second-reply", terminal: original.terminal)
+        let projects = [("Search", "Busca"), ("Billing", "Faturas"), ("Export", "Exportar"), ("Docs", "Docs"),
+                        ("Calendar", "Agenda"), ("Sync", "Sincronizar"), ("Profile", "Perfil"), ("Reports", "Relatórios")]
+        let extraStatuses: [SessionStatus] = [.review, .waiting, .running, .idle, .running, .failed, .review, .running]
+        let extra = projects.enumerated().map { i, name in
+            Session(provider: i.isMultiple(of: 2) ? .codex : .claude,
+                    externalID: String(format: "00000000-0000-4000-8000-%012d", 10 + i),
+                    title: language == .pt ? name.1 : name.0, directory: "/Work/demo",
+                    message: "", status: extraStatuses[i], updatedAt: now.addingTimeInterval(-60 * Double(6 + i)),
+                    revision: "sample", terminal: TerminalInfo(pid: nil))
+        }
+        store.loadPreview([followUp, ready[0].session, ready[2].session, ready[3].session] + extra)
+        store.select(store.rows[0])
+        precondition(store.page == 0 && store.pages == 3 && store.cards.count == 4 && store.selection?.id == followUp.id)
+        try snapshot(store, to: folder.appendingPathComponent("backlog.png"))
+        store.updateVisibleSize(NSSize(width: 1440, height: 900))
+        store.pageSize = 12
+        precondition(store.cards.count == 12 && store.pages == 1 && store.rows[0].session == followUp)
+        precondition(store.rows[0].isFavorite && store.rows[0].priority == .urgent && store.rows[0].tags == ["PR", tag])
+        precondition(store.expandedSize == NSSize(width: 1440, height: 278))
+        try snapshot(store, to: folder.appendingPathComponent("wide.png"))
     }
 
-    private static func snapshot(_ store: Store, to file: URL) throws {
+    private enum MenuState { case card, priority }
+
+    // Read the actual right-click menu from the shelf. Drawing its rows offscreen avoids
+    // opening a menu on the user's desktop or requiring Screen Recording permission.
+    private static func contextMenu(in host: NSView, window: NSWindow) throws -> NSMenu {
+        let point = NSPoint(x: 140, y: host.bounds.height - 90)
+        guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { throw CocoaError(.coderInvalidValue) }
+        var view = host.hitTest(host.convert(point, from: nil))
+        while let current = view {
+            if let menu = current.menu(for: event), !menu.items.isEmpty { return menu }
+            view = current.superview
+        }
+        throw CocoaError(.coderValueNotFound)
+    }
+
+    private static func addMenu(_ menu: NSMenu, to container: NSView, origin: CGPoint,
+                                width: CGFloat, highlighted: String? = nil) {
+        let panel = VStack(alignment: .leading, spacing: 0) {
+            ForEach(menu.items.indices, id: \.self) { i in
+                let item = menu.items[i]
+                if item.isSeparatorItem {
+                    Divider().padding(.horizontal, 6).frame(height: 7)
+                } else {
+                    HStack(spacing: 7) {
+                        if let image = item.image {
+                            Image(nsImage: image).resizable().scaledToFit().frame(width: 15, height: 15)
+                        } else { Color.clear.frame(width: 15, height: 1) }
+                        Text(verbatim: item.title)
+                        Spacer(minLength: 4)
+                        if item.submenu != nil {
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                        }
+                    }
+                    .padding(.horizontal, 6).frame(height: 21)
+                    .background(item.title == highlighted ? Color.accentColor : .clear,
+                                in: RoundedRectangle(cornerRadius: 5))
+                }
+            }
+        }
+        .font(Font(NSFont.menuFont(ofSize: 13))).foregroundStyle(.white)
+        .padding(5).frame(width: width)
+        .background(Color(nsColor: .init(white: 0.17, alpha: 1)), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.white.opacity(0.22)))
+        .environment(\.colorScheme, .dark)
+        let view = NSHostingView(rootView: panel)
+        let height = view.fittingSize.height
+        view.frame = NSRect(x: origin.x, y: container.bounds.height - origin.y - height, width: width, height: height)
+        container.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+    }
+
+    private static func snapshot(_ store: Store, to file: URL, menu: MenuState? = nil) throws {
         let frame = CGRect(origin: .zero, size: store.expanded ? store.expandedSize : ShelfView.small)
         let host = NSHostingView(rootView: ShelfView(store: store))
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.backgroundColor = .clear
         window.isOpaque = false
-        window.contentView = host
+        let container = NSView(frame: frame)
+        window.contentView = container
+        container.addSubview(host)
         host.frame = frame
         host.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
-        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: frame) else { throw CocoaError(.fileWriteUnknown) }
-        host.cacheDisplay(in: frame, to: bitmap)
-        guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
-        try png.write(to: file, options: .atomic)
+        if let menu {
+            let context = try contextMenu(in: host, window: window)
+            let priority = L("Prioridade")
+            guard let submenu = context.item(withTitle: priority)?.submenu,
+                  context.item(withTitle: L("Editar etiquetas…")) != nil,
+                  context.item(withTitle: L("Remover dos favoritos")) != nil,
+                  submenu.items.map(\.title) == Priority.allCases.map(\.label)
+            else { throw CocoaError(.coderValueNotFound) }
+            let origin = CGPoint(x: 141, y: 60)
+            addMenu(context, to: container, origin: origin, width: 230,
+                    highlighted: menu == .priority ? priority : nil)
+            if menu == .priority {
+                addMenu(submenu, to: container, origin: CGPoint(x: 370, y: 130), width: 135,
+                        highlighted: L("Urgente"))
+            }
+        }
+        // Capture one turn of the native indicator, including the compact session shortcuts.
+        let start = Date()
+        let folder = file.deletingPathExtension()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for index in 0..<16 {
+            RunLoop.main.run(until: start.addingTimeInterval(Double(index) * 1.15 / 16))
+            host.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            try autoreleasepool {
+                guard let bitmap = container.bitmapImageRepForCachingDisplay(in: frame) else { throw CocoaError(.fileWriteUnknown) }
+                container.cacheDisplay(in: frame, to: bitmap)
+                guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+                try png.write(to: folder.appendingPathComponent("\(index).png"), options: .atomic)
+            }
+        }
     }
 }

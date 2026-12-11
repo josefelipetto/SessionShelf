@@ -1,4 +1,4 @@
-// Renders a silent, 15-second walkthrough from native SessionShelf demo snapshots.
+// Renders a bilingual walkthrough from native SessionShelf demo snapshots.
 // The only simulated app window is the terminal opened by the fictional Codex session.
 import AppKit
 import ImageIO
@@ -125,9 +125,11 @@ func at(_ t: CGFloat, _ path: [(CGFloat, CGPoint)]) -> CGPoint {
     }
     return last.1
 }
+let clicks: [CGFloat] = [3.45, 6.1, 8.9, 10.65, 14.75]
+
 func pointer(_ t: CGFloat, _ pos: CGPoint) {
     saved {
-        for click in [CGFloat(5.0), 12.20] where t >= click && t < click + 0.46 {
+        for click in clicks where t >= click && t < click + 0.46 {
             let f = (t-click)/0.46, radius = 5 + 21*ease(f)
             ctx.setStrokeColor(cg(0xC4CFFF, 0.88*(1-f)))
             ctx.setLineWidth(1.8*(1-f)+0.4)
@@ -143,117 +145,161 @@ func pointer(_ t: CGFloat, _ pos: CGPoint) {
         ctx.addPath(arrow); ctx.drawPath(using: .fillStroke)
     }
 }
-let shots = try Dictionary(uniqueKeysWithValues: ["working", "ready", "selected", "compact", "resolved"].map {
-    ($0, try image(assets.appendingPathComponent(args[2] + "/" + $0 + ".png")))
-})
-// Animate the actual SwiftUI progress marks in the still captures using their native period.
-struct Mark { let center: CGPoint; let crop: CGImage }
-let marks: [String: [Mark]] = Dictionary(uniqueKeysWithValues: shots.map { key, shot in
-    let small = key == "compact"
-    let area = small ? compact : card
-    let factor = CGFloat(shot.width) / area.width
-    let head: CGFloat = small ? (pt ? 149.5 : 134.5) : (pt ? (["ready", "selected"].contains(key) ? 153.5 : 146.5) : 138.5)
-    let body: [CGFloat] = small ? [] : key == "resolved" ? [271,515] : key == "working" ? [210,393,576] : [393,576]
-    let coords = [p(head, small ? 18 : 21)] + body.map { p($0,62) }
-    return (key, coords.compactMap { pos -> Mark? in
-        let rect = CGRect(x: (pos.x-7)*factor, y: (pos.y-7)*factor, width: 14*factor, height: 14*factor)
-        return shot.cropping(to: rect).map { Mark(center: pos, crop: $0) }
-    })
-})
-func shelf(_ key: String, _ rect: CGRect, _ time: CGFloat) {
-    let original = key == "compact" ? compact : card
-    saved {
-        ctx.translateBy(x: rect.minX, y: rect.minY)
-        ctx.scaleBy(x: rect.width/original.width, y: rect.height/original.height)
-        draw(shots[key]!, at: CGRect(origin: .zero, size: original.size))
-        for mark in marks[key] ?? [] {
-            saved {
-                ctx.translateBy(x: mark.center.x, y: mark.center.y)
-                let tile = CGRect(x: -7, y: -7, width: 14, height: 14)
-                ctx.addEllipse(in: tile); ctx.clip()
-                ctx.rotate(by: time * 2 * .pi / 1.15)
-                draw(mark.crop, at: tile)
-            }
-        }
-    }
+let duration = 24
+let frameCache = NSCache<NSURL, CGImage>()
+frameCache.countLimit = 40
+func shot(_ name: String, time: CGFloat) throws -> CGImage {
+    let phase = Int(time * 16 / 1.15) % 16
+    let url = assets.appendingPathComponent(args[2] + "/" + name + "/\(phase).png")
+    if let cached = frameCache.object(forKey: url as NSURL) { return cached }
+    let frame = try image(url)
+    frameCache.setObject(frame, forKey: url as NSURL)
+    return frame
 }
 base(try image(assets.appendingPathComponent("icon.png")))
 let wallpaper = ctx.makeImage()!
 terminal()
 let withTerminal = ctx.makeImage()!
 let full = CGRect(x: 0, y: 0, width: 832, height: 468)
-let positions: [(CGFloat, CGPoint)] = [
-    (0,p(167,176)),(2.36,p(167,176)),(3.15,p(315,170)),(4.60,p(315,170)),(4.92,p(329,166)),
-    (5.30,p(329,166)),(6.04,p(481,273)),(7.98,p(481,273)),(8.87,p(308,95)),
-    (9.18,p(308,95)),(9.83,p(331,171)),(10.65,p(331,171)),(11.15,p(333,294)),
-    (11.97,p(738,324)),(12.55,p(738,324)),(13.18,p(552,277)),(14.35,p(552,277))
+
+func shelf(_ name: String, time: CGFloat, at rect: CGRect = card) throws {
+    shadow(rect, 17 * rect.width / card.width, intensity: 1)
+    draw(try shot(name, time: time), at: rect)
+}
+
+// Crop the actual two cards and slide them into their new positions after the star click.
+func favoriteSwap(_ progress: CGFloat, time: CGFloat) throws {
+    try shelf("favorite", time: time)
+    let from = try shot("selected", time: time)
+    let to = try shot("favorite", time: time)
+    let scale = CGFloat(to.width) / card.width
+    let first = CGRect(x: 12, y: 42, width: 175, height: 123)
+    let second = first.offsetBy(dx: 183, dy: 0)
+    let track = first.union(second).offsetBy(dx: card.minX, dy: card.minY)
+    ctx.setFillColor(cg(0x161821))
+    ctx.fill(track)
+    func tile(_ source: CGImage, from crop: CGRect, x: CGFloat) {
+        guard let part = source.cropping(to: crop.applying(CGAffineTransform(scaleX: scale, y: scale))) else { return }
+        draw(part, at: CGRect(x: card.minX + x, y: card.minY + first.minY, width: first.width, height: first.height))
+    }
+    tile(from, from: first, x: mix(first.minX, second.minX, progress))
+    tile(to, from: first, x: mix(second.minX, first.minX, progress))
+}
+
+struct Caption {
+    let start: CGFloat
+    let title: String
+    let detail: String
+    init(_ start: CGFloat, _ en: (String, String), _ br: (String, String)) {
+        self.start = start
+        (title, detail) = pt ? br : en
+    }
+}
+let captions = [
+    Caption(0, ("Claude and Codex on one shelf", "A blue dot means a reply is needed. A spinning ring means work is underway."),
+               ("Claude e Codex na mesma fila", "O ponto azul pede sua resposta. O anel gira enquanto o agente trabalha.")),
+    Caption(2.75, ("Star the review to bring it to the front", "The star stays with the session as the agent works."),
+                  ("A estrela traz a revisão para o início", "A sessão continua favorita enquanto o agente trabalha.")),
+    Caption(5.65, ("Right-click the card", "Change its priority or edit its tags here."),
+                  ("Clique com o botão direito no cartão", "Aqui você muda a prioridade ou edita as etiquetas.")),
+    Caption(9.95, ("Open the review in its terminal", "The card stays on the shelf while you work."),
+                  ("Abra a revisão no terminal", "O cartão continua na fila enquanto você trabalha.")),
+    Caption(13.05, ("Done with this reply? Click Close.", "The card leaves the shelf. The conversation stays open."),
+                   ("Terminou a revisão? Clique em Fechar.", "O cartão sai da fila. A conversa continua aberta.")),
+    Caption(16.55, ("A new reply brings the card back", "The pull request is still a favorite."),
+                   ("A PR recebeu uma nova resposta", "O cartão volta ao início da fila com a estrela.")),
+    Caption(19.45, ("Twelve sessions side by side", "⋯  →  Sessions per Page  →  12"),
+                   ("Doze sessões lado a lado", "⋯  →  Sessões por página  →  12"))
 ]
-let starts: [CGFloat] = [0, 2.52, 5.25, 9.0, 12.52]
-let captions = pt ? ["O Claude está esperando sua resposta.", "O Codex terminou de revisar a PR #482.",
-                     "Um clique abre a revisão no terminal.", "A revisão fica na fila até você clicar em Fechar.",
-                     "Revisão fechada. Falta uma resposta."]
-    : ["Claude is waiting for your answer.", "Codex finished reviewing PR #482.",
-       "One click opens the review in Terminal.", "The review stays pending until you click Close.",
-       "One review cleared. One reply to go."]
 
-func frame(_ t: CGFloat) {
-    let term = ramp(t, 5.07, 5.38) * (1-ramp(t, 9.0, 9.31))
+// Coordinates are in the movie's 832 × 468 point canvas. The shelf starts at (42, 76).
+let positions: [(CGFloat, CGPoint)] = [
+    (0, p(116,188)), (1.45,p(116,188)), (2.08,p(322,173)), (2.8,p(322,173)),
+    (3.32,p(393,138)), (3.52,p(393,138)), (4.15,p(210,138)), (4.95,p(210,138)),
+    (5.85,p(182,166)), (6.28,p(182,166)),
+    (7.1,p(269,223)), (7.65,p(269,223)), (8.65,p(474,221)), (9.05,p(474,221)),
+    (9.55,p(386,277)), (9.8,p(386,277)), (10.45,p(91,324)), (10.8,p(91,324)),
+    (11.5,p(484,270)), (12.45,p(484,270)), (13.0,p(310,94)),
+    (13.35,p(189,174)), (13.85,p(189,272)), (14.6,p(737,324)), (15.05,p(737,324)), (15.65,p(529,273)),
+    (16.5,p(529,273)), (17.3,p(198,152)), (18.55,p(198,152)), (19.35,p(744,97))
+]
+
+func drawWide(_ t: CGFloat) throws {
+    // Begin at a readable card scale, then pull back to show the entire single row.
+    let progress = ramp(t, 19.7, 21.15)
+    let targetWidth: CGFloat = 800
+    let nativeWidth: CGFloat = 1440
+    let zoom = mix(1, targetWidth / nativeWidth, progress)
+    let width = nativeWidth * zoom
+    let height = card.height * zoom
+    let rect = CGRect(x: mix(card.minX, (full.width - targetWidth) / 2, progress),
+                      y: card.midY - height / 2, width: width, height: height)
+    draw(try shot("wide", time: t), at: rect)
+}
+
+func frame(_ t: CGFloat) throws {
     draw(wallpaper, at: full)
-    if term > 0 {
+    let terminalOpacity = ramp(t, 10.65, 10.92) * (1 - ramp(t, 12.82, 13.1))
+    let name: String
+    switch t {
+    case ..<1.45: name = "working"
+    case ..<1.91: name = "ready"
+    case ..<3.45: name = "selected"
+    case ..<6.1: name = "favorite"
+    case ..<7.58: name = "menu"
+    case ..<8.9: name = "priority"
+    case ..<14.75: name = "organized"
+    case ..<16.75: name = "closed"
+    default: name = "backlog"
+    }
+    if t < 19.7 {
+        if t >= 3.45 && t < 3.84 {
+            try favoriteSwap(ramp(t, 3.45, 3.84), time: t)
+        } else {
+            try shelf(name, time: t)
+        }
+    } else {
+        try drawWide(t)
+    }
+    if terminalOpacity > 0 {
+        let compactFrame = try shot("compact", time: t)
         saved {
-            ctx.setAlpha(term)
+            ctx.setAlpha(terminalOpacity)
             draw(withTerminal, at: full)
-            if Int(t*1.75) % 2 == 0 {
-                ctx.setFillColor(cg(0xB7C6DE)); ctx.fill(CGRect(x: 154, y: 286, width: 7, height: 15))
-            }
-        }
-    }
-    let pos = at(t, positions)
-    var key = "working"
-    if t >= 2.45 { key = "ready" }
-    if (pos.x >= 237 && t >= 2.45 && t < 9.0) || t > 9.45 { key = "selected" }
-    if t >= 12.30 { key = "resolved" }
-    if term < 1 {
-        saved {
-            ctx.setAlpha(1-term)
-            let rect = card.insetBy(dx: 38*term, dy: 11*term).offsetBy(dx: 0, dy: -21*term)
-            shadow(rect, 19, intensity: 1)
-            shelf(key, rect, t)
-        }
-    }
-    if term > 0 {
-        saved {
-            ctx.setAlpha(term)
             shadow(compact, 16, intensity: 0.9)
-            shelf("compact", compact, t)
+            draw(compactFrame, at: compact)
         }
     }
 
-    let index = starts.lastIndex(where: { t >= $0 }) ?? 0
-    let next = index + 1 < starts.count ? starts[index + 1] : 99
-    let opacity = (index == 0 ? 1 : ramp(t, starts[index], starts[index]+0.14)) * (1-ramp(t, next-0.12, next))
-    saved { ctx.setAlpha(opacity)
-        txt(captions[index], 416, 384 + 3*(1-opacity), size: 25.5, weight: .semibold, center: true) }
-    let bar: CGFloat = 21, gap: CGFloat = 4
-    for i in starts.indices {
-        let rect = CGRect(x: 416-(bar*5+gap*4)/2+CGFloat(i)*(bar+gap), y: 436, width: bar, height: 2.5)
-        fill(round(rect, 1.25), cg(i == index ? 0x465D8D : 0x8C9DB7, i == index ? 1 : 0.5))
+    let index = captions.lastIndex(where: { t >= $0.start }) ?? 0
+    let caption = captions[index]
+    let next = index + 1 < captions.count ? captions[index + 1].start : CGFloat(duration) + 1
+    let opacity = (index == 0 ? 1 : ramp(t, caption.start, caption.start + 0.15)) * (1 - ramp(t, next - 0.12, next))
+    saved {
+        ctx.setAlpha(opacity)
+        txt(caption.title, 416, 372, size: 24, weight: .semibold, center: true)
+        txt(caption.detail, 416, 408, size: 15, color: 0x354862, center: true)
     }
-    pointer(t, pos)
+    if t < 19.75 {
+        saved {
+            ctx.setAlpha(1 - ramp(t, 19.44, 19.74))
+            pointer(t, at(t, positions))
+        }
+    }
 }
 
 if args[3] == "frames" {
-    for n in 0..<(fps * 15) {
-        autoreleasepool {
-            frame(CGFloat(n)/CGFloat(fps))
-            FileHandle.standardOutput.write(Data(bytesNoCopy: buffer, count: width*height*4, deallocator: .none))
+    for n in 0..<(fps * duration) {
+        try autoreleasepool {
+            try frame(CGFloat(n) / CGFloat(fps))
+            FileHandle.standardOutput.write(Data(bytesNoCopy: buffer, count: width * height * 4, deallocator: .none))
         }
     }
 } else {
     let folder = URL(fileURLWithPath: args[3], isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    for t in [0.0, 3.5, 6.4, 9.93, 12.06, 13.8] {
-        frame(t)
+    for t in [0.5, 2.1, 3.35, 3.62, 4.4, 6.8, 8.74, 9.5, 11.4, 14.65, 15.6, 17.9, 20.1, 22.7] {
+        try frame(t)
         let out = folder.appendingPathComponent(args[2] + "-" + String(t) + ".png")
         let file = CGImageDestinationCreateWithURL(out as CFURL, "public.png" as CFString, 1, nil)!
         CGImageDestinationAddImage(file, ctx.makeImage()!, nil)

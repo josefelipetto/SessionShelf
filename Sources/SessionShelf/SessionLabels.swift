@@ -21,22 +21,44 @@ extension Priority {
     }
 }
 
-struct ProcessingMark: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var spinning = false
+struct SessionStateMark: View {
+    let stage: Stage
 
     var body: some View {
-        ZStack {
-            Circle().stroke(Stage.running.color.opacity(0.25), lineWidth: 1.8)
-            Circle().trim(from: 0, to: 0.68)
-                .stroke(Stage.running.color, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-                .rotationEffect(.degrees(spinning && !reduceMotion ? 360 : 0))
-                .animation(reduceMotion ? nil : .linear(duration: 1.15).repeatForever(autoreverses: false),
-                           value: spinning)
+        SwiftUI.Group {
+            switch stage {
+            case .waiting:
+                Circle().fill(stage.color.opacity(0.24))
+                    .frame(width: 13, height: 13)
+                    .overlay(Circle().fill(stage.color).frame(width: 7, height: 7))
+            case .running:
+                ProcessingMark()
+            default:
+                Image(systemName: stage.symbol)
+            }
+        }
+        .foregroundStyle(stage.color)
+        .fixedSize()
+        .accessibilityHidden(true)
+    }
+}
+
+struct ProcessingMark: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { tick in
+            let period = 1.15
+            let phase = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
+            ZStack {
+                Circle().stroke(Stage.running.color.opacity(0.25), lineWidth: 1.8)
+                Circle().trim(from: 0, to: 0.68)
+                    .stroke(Stage.running.color, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                    .rotationEffect(.degrees(reduceMotion ? -90 : 360 * phase))
+            }
         }
         .frame(width: 10, height: 10)
         .accessibilityHidden(true)
-        .onAppear { spinning = true }
     }
 }
 
