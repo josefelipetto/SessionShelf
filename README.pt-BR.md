@@ -72,10 +72,27 @@ Use **Comigo** para guardar um acompanhamento. Se o agente voltar a trabalhar ou
 
 ### Organizar sessões
 
-- O filtro de **grupos** considera pessoais os projetos em pastas como `Personal` e `Pessoal`. Outros projetos em `Projects`, `Work` ou `Trabalho` entram em Trabalho. Os demais ficam sem grupo. Use o botão direito no cartão ou o menu da conversa para corrigir o grupo.
+- Use os filtros **Trabalho** e **Pessoal** para ver as sessões de cada grupo.
 - Para definir a **prioridade**, use a bandeira ou o botão direito e escolha **Urgente**, **Alta**, **Normal** ou **Baixa**. Toda sessão começa em Normal. A escolha vale para os próximos turnos.
 - Em **Etiquetas**, digite os nomes separados por vírgulas, como `PR, Backend`. Salve o campo vazio para removê-las. O modo privado oculta as etiquetas e desativa a edição delas.
 - O botão **↑↓** permite ordenar por prioridade, primeira etiqueta em ordem alfabética, estado ou atividade recente. A escolha fica salva. Por padrão, a prioridade vem primeiro, com desempate por estado e atividade recente. As resolvidas ficam no fim.
+
+### Grupos por pasta
+
+Abra **⋯ → Grupos por pasta…** e escolha **+ Pasta de trabalho…** ou **+ Pasta pessoal…**. Você pode selecionar várias pastas, trocar o grupo de uma regra ou removê-la sem alterar a pasta. Clique em **Salvar** para aplicar as regras na hora.
+
+Cada regra vale para a pasta escolhida e suas subpastas. A mais específica tem preferência. Por exemplo, você pode definir `~/Code` como **Trabalho** e `~/Code/Hobbies` como **Pessoal**. O grupo escolhido manualmente no cartão prevalece sobre as regras. Para desfazer essa exceção, clique com o botão direito no cartão e escolha **Usar pasta para definir grupo**.
+
+Por padrão, o app classifica as sessões sem regra pelos nomes das pastas, como `Personal`, `Pessoal`, `Work`, `Trabalho` e `Projects`. Desmarque a classificação automática para deixar essas sessões **Sem grupo**.
+
+<details>
+<summary>Veja um exemplo com uma pasta pessoal dentro de uma pasta de trabalho</summary>
+
+<img src="docs/folders-pt.png" width="540" alt="A pasta Code está no grupo Trabalho e a subpasta Hobbies está no grupo Pessoal.">
+
+No modo privado, a lista mostra pastas numeradas. Marque **Mostrar caminhos** para identificar as pastas durante a edição.
+
+</details>
 
 ### Faixa, monitor e idioma
 
@@ -110,8 +127,8 @@ O SessionShelf funciona sem conta adicional. A cada dois segundos, consulta os r
 
 - Para o **Codex**, lê os bancos locais em `~/.codex/` e, para históricos antigos, os últimos 512 KiB do arquivo de sessão.
 - Para o **Claude Code**, lê os registros em `~/Library/Application Support/Claude/claude-code-sessions` e `~/.claude/sessions`, além dos últimos 256 KiB das transcrições principais em `~/.claude/projects`.
-- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda IDs, grupos, prioridades, etiquetas, marcações e um hash da revisão. As etiquetas ficam em texto simples no Mac. O arquivo não inclui conversas nem caminhos dos projetos.
-- As preferências de idioma, ordenação, posição, monitor e privacidade ficam no `UserDefaults`. O macOS gerencia o início automático.
+- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda IDs, grupos escolhidos manualmente, prioridades, etiquetas, marcações e um hash da revisão. As etiquetas ficam em texto simples no Mac. O arquivo não inclui conversas nem caminhos dos projetos.
+- O app guarda as regras de grupo e os caminhos das pastas escolhidas no `UserDefaults` do macOS, junto com as preferências de idioma, ordenação, posição, monitor e privacidade. O macOS gerencia o início automático.
 
 Os formatos internos podem mudar. O app deduz o estado de cada sessão pelos dados disponíveis. Uma aprovação que só existe na memória do cliente pode passar despercebida. Uma pergunta em texto comum pode aparecer como **Revisar**. A fila cobre as sessões locais dos agentes e pode não incluir chats comuns do Claude ou ChatGPT, tarefas exclusivamente remotas ou configurações em diretórios personalizados.
 

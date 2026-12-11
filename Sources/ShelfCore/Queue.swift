@@ -92,8 +92,8 @@ public struct QueueState: Codable, Equatable, Sendable {
     public private(set) var records: [String: ShelfRecord] = [:]
     public init() {}
 
-    public func group(_ session: Session) -> Group {
-        records[session.id]?.group ?? Group.infer(from: session.directory)
+    public func group(_ session: Session, rules: FolderRules = FolderRules()) -> Group {
+        records[session.id]?.group ?? rules.group(for: session.directory)
     }
 
     // Hash the revision to avoid persisting any part of a conversation.
@@ -156,16 +156,16 @@ public struct QueueState: Codable, Equatable, Sendable {
     }
 
     public func rows(_ sessions: [Session], group: Group? = nil, showResolved: Bool = false,
-                     sort: ShelfSort = .priority) -> [Row] {
+                     sort: ShelfSort = .priority, rules: FolderRules = FolderRules()) -> [Row] {
         var seen = Set<String>()
         return sessions.sorted { $0.updatedAt > $1.updatedAt }.compactMap { item -> Row? in
             guard seen.insert(item.id).inserted else { return nil }
-            let area = self.group(item)
+            let area = self.group(item, rules: rules)
             guard group == nil || group == area else { return nil }
             let stage = self.stage(item)
             if !showResolved && stage == .resolved { return nil }
             let record = records[item.id]
-            return Row(session: item, stage: stage, group: area, mine: record?.mine == true,
+            return Row(session: item, stage: stage, group: area, hasManualGroup: record?.group != nil, mine: record?.mine == true,
                        priority: record?.priority ?? .normal, tags: record?.tags ?? [])
         }.sorted(by: sort.precedes)
     }
@@ -188,6 +188,7 @@ public struct Row: Identifiable, Equatable, Sendable {
     public let session: Session
     public let stage: Stage
     public let group: Group
+    public let hasManualGroup: Bool
     public let mine: Bool
     public let priority: Priority
     public let tags: [String]

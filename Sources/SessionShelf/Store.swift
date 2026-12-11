@@ -55,6 +55,8 @@ final class Store: ObservableObject {
     @Published var notice: String?
     @Published var errors: [Provider] = []
     @Published var area: Area? { didSet { processingOnly = false; selectFirst() } }
+    @Published private(set) var hasOther = false
+    private(set) var folderRules = FolderRules()
     @Published var showResolved = false { didSet { selectFirst() } }
     @Published var privacy = false { didSet { if !demo { defaults.set(privacy, forKey: "privacy") } } }
     @Published var hours = 24 { didSet { if !demo { defaults.set(hours, forKey: "hours"); refresh() } } }
@@ -92,7 +94,6 @@ final class Store: ObservableObject {
     var page: Int { (rows.firstIndex { $0.id == selectedID } ?? 0) / pageSize }
     var pages: Int { max(1, (rows.count + pageSize - 1) / pageSize) }
     var cards: [Row] { Array(rows.dropFirst(page * pageSize).prefix(pageSize)) }
-    var hasOther: Bool { items.contains { state.group($0) == .other } }
     var saveError: Bool { !maySave }
 
     init(demo: Bool = false) {
@@ -112,6 +113,7 @@ final class Store: ObservableObject {
             loading = false
             rebuild()
         } else {
+            folderRules = FolderRules.load(from: defaults)
             sort = ShelfSort(rawValue: defaults.string(forKey: "sort") ?? "") ?? .priority
             privacy = defaults.bool(forKey: "privacy")
             let h = defaults.integer(forKey: "hours")
@@ -163,10 +165,20 @@ final class Store: ObservableObject {
         }
     }
 
+    func setFolderRules(_ rules: FolderRules) {
+        guard folderRules != rules else { return }
+        if !demo { rules.save(to: defaults) }
+        folderRules = rules
+        rebuild()
+    }
+
     private func rebuild() {
-        let allPending = state.rows(items).filter { $0.stage.pending }
+        let all = state.rows(items, showResolved: true, rules: folderRules)
+        let ungrouped = all.contains { $0.group == .other }
+        if hasOther != ungrouped { hasOther = ungrouped }
+        let allPending = all.filter { $0.stage.pending }
         if globalPending != allPending { globalPending = allPending }
-        let scoped = state.rows(items, group: area, showResolved: showResolved, sort: sort)
+        let scoped = state.rows(items, group: area, showResolved: showResolved, sort: sort, rules: folderRules)
         let running = scoped.filter { $0.stage == .running }
         if processingCount != running.count { processingCount = running.count }
         if processingOnly && running.isEmpty { processingOnly = false }

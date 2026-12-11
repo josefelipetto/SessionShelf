@@ -51,7 +51,7 @@ If macOS can’t confirm the change, click **Open Login Items** in the alert. Un
 | --- | --- |
 | Find the next decision | **Reply** flags a detected question or approval. **Review** means a response is ready. **Failed** marks a turn that ended with an error. |
 | Keep track of follow-ups | **Mine** keeps a session in the queue beyond the selected time range. **Show resolved** lets you reopen a decision. Opening a card alone keeps it pending. |
-| Organize a busy queue | Choose Urgent, High, Normal or Low. Add comma-separated tags. Sort by priority, first tag, status or recent activity. Right-click a card to override its folder-based Work or Personal group. |
+| Organize a busy queue | Filter by Work or Personal. Choose Urgent, High, Normal or Low. Add comma-separated tags. Sort by priority, first tag, status or recent activity. |
 | Present your screen | Click the eye for **Private mode** to hide titles, project folders, messages and tags. Status and priority remain visible. |
 | Arrange the shelf | Pin it open, drag it between displays or select **⋯ → Move to Top Center**. The menu also lets you choose a time range from eight hours to seven days. |
 | Choose a language | SessionShelf follows the first supported system language. Switch instantly between English, Portuguese and Spanish under **⋯ → Language**. Messages stay in their original language. |
@@ -71,6 +71,23 @@ All screenshots use fictional sessions.
 
 </details>
 
+### Group sessions by folder
+
+Open **⋯ → Folder Groups…** and choose **+ Work Folder…** or **+ Personal Folder…**. You can select multiple folders, change a rule’s group or remove a rule without changing the folder itself. Click **Save** to apply the rules immediately.
+
+Each rule covers the selected folder and its subfolders. The most specific rule wins. For example, set `~/Code` to **Work** and `~/Code/Hobbies` to **Personal**. A group you choose manually for a card takes precedence. Right-click the card and choose **Group by folder** to clear that override.
+
+By default, sessions outside your rules are grouped by folder names such as `Personal`, `Work` and `Projects`. Turn off automatic grouping to leave those sessions **Ungrouped**.
+
+<details>
+<summary>See an example with a personal folder inside a work folder</summary>
+
+<img src="docs/folders-en.png" width="540" alt="Folder Groups assigns Code to Work and its Hobbies subfolder to Personal.">
+
+In private mode, the list uses numbered labels. Select **Show paths** to see the folders while editing.
+
+</details>
+
 ## Compatibility
 
 | Source | What happens when you click |
@@ -87,7 +104,7 @@ Exact tab navigation is unavailable for tmux, cmux, IDE terminals, SSH and close
 
 SessionShelf reads local Codex and Claude Code records on your Mac. It opens SQLite databases in read-only mode, sends no telemetry and requires no extra account. Status is inferred from local events. A prompt that exists only in the agent’s UI may be missed, and a plain-text question may show up as **Review**. Remote-only tasks, custom configuration directories and general ChatGPT or Claude chats are outside the supported scope.
 
-Local decisions, session IDs, groups, priorities, tags and revision hashes live in `~/Library/Application Support/SessionShelf/decisions.json`. Tags are plain text. The file contains no message bodies or project paths. Display and language preferences use macOS defaults. The Open at Login setting is managed by macOS.
+Local decisions, session IDs, manual group overrides, priorities, tags and revision hashes live in `~/Library/Application Support/SessionShelf/decisions.json`. Tags are plain text. The file contains no message bodies or project paths. SessionShelf stores folder rules, including the paths you select, alongside display and language preferences in macOS `UserDefaults` on your Mac. The Open at Login setting is managed by macOS.
 
 ## Update, troubleshoot or remove
 

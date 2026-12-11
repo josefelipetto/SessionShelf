@@ -370,11 +370,14 @@ struct ShelfView: View {
         Divider()
         ForEach(Area.allCases, id: \.self) { area in
             Button { store.apply(.assign(area), to: row) } label: {
-                if area == row.group { Label(area.label, systemImage: "checkmark") }
+                if row.hasManualGroup && area == row.group { Label(area.label, systemImage: "checkmark") }
                 else { Text(area.label) }
             }
         }
-        Button(L("Usar pasta para definir grupo")) { store.apply(.assign(nil), to: row) }
+        Button { store.apply(.assign(nil), to: row) } label: {
+            if row.hasManualGroup { Text(L("Usar pasta para definir grupo")) }
+            else { Label(L("Usar pasta para definir grupo") + " · " + row.group.label, systemImage: "checkmark") }
+        }
     }
 
     private func preview(_ row: Row) -> String {

@@ -44,12 +44,14 @@ func diagnose() -> Int32 {
 @MainActor
 func renderDemo(to folder: URL) throws {
     try checkPanelDrag()
+    checkFolderFilters()
     let store = Store(demo: true)
-    func snapshot(_ name: String) throws {
-        let size = store.expanded ? ShelfView.large : ShelfView.small
-        let host = NSHostingView(rootView: ShelfView(store: store))
+    func render<Content: View>(_ name: String, size: NSSize, view: Content,
+                               appearance: NSAppearance.Name? = nil) throws {
+        let host = NSHostingView(rootView: view)
         let frame = NSRect(origin: .zero, size: size)
         let win = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        if let appearance { win.appearance = NSAppearance(named: appearance) }
         win.backgroundColor = .clear
         win.isOpaque = false
         win.contentView = host
@@ -60,6 +62,9 @@ func renderDemo(to folder: URL) throws {
         host.cacheDisplay(in: frame, to: bitmap)
         guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try data.write(to: folder.appendingPathComponent(name + ".png"))
+    }
+    func snapshot(_ name: String) throws {
+        try render(name, size: store.expanded ? ShelfView.large : ShelfView.small, view: ShelfView(store: store))
     }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try snapshot("expanded")
@@ -154,6 +159,42 @@ func renderDemo(to folder: URL) throws {
     store.toggleProcessing()
     precondition(store.processingOnly && store.rows.count == 2)
     try snapshot("processing-en")
+
+    func folders(_ name: String, _ rules: FolderRules, privacy: Bool = false) throws {
+        let editor = FolderSettingsView(draft: rules, privacy: privacy, selectFolders: { _, _ in }, finish: { _ in })
+        try render(name, size: FolderSettingsView.size, view: editor, appearance: privacy ? .darkAqua : .aqua)
+    }
+    try folders("folders-empty", FolderRules())
+    var rules = FolderRules()
+    rules.assign("~/Code", to: .work)
+    rules.assign("~/Code/Hobbies", to: .personal)
+    rules.assign("~/Clients/Studio", to: .work)
+    for language in [AppLanguage.en, .es, .pt] {
+        store.language = language
+        try folders("folders-" + language.rawValue, rules)
+        try folders("folders-private-" + language.rawValue, rules, privacy: true)
+    }
+}
+
+@MainActor
+private func checkFolderFilters() {
+    let store = Store(demo: true)
+    store.area = .work
+    precondition(store.pending == 2 && !store.hasOther)
+    var rules = FolderRules()
+    rules.assign("/Work", to: .personal)
+    rules.inferUnmatched = false
+    store.setFolderRules(rules)
+    precondition(store.rows.isEmpty && store.hasOther && store.globalPending.count == 2)
+    precondition(store.globalPending.allSatisfy { $0.group == .personal })
+    store.area = .personal
+    precondition(store.pending == 2 && store.processingCount == 0)
+    store.area = .other
+    precondition(store.processingCount == 1 && store.rows.count == 2)
+    store.toggleProcessing()
+    store.setFolderRules(FolderRules())
+    precondition(!store.hasOther && !store.processingOnly && store.rows.isEmpty)
+    print("OK · Filtros, pendências e sessões em andamento após mudar as regras de pasta")
 }
 
 private func englishExamples() -> [(session: Session, priority: Priority, tags: [String])] {

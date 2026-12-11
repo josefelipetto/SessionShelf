@@ -109,6 +109,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !inside() { hover(false) }
     }
 
+    private func editFolderRules() {
+        handlingMenu = true
+        hoverJob?.cancel()
+        let editor = FolderSettingsPanel(rules: store.folderRules, privacy: store.privacy)
+        if let changes = editor.edit() { store.setFolderRules(changes) }
+        handlingMenu = false
+        if !inside() { hover(false) }
+    }
+
     @objc private func placePanel() {
         guard let panel else { return }
         if store.hidden { panel.orderOut(nil); return }
@@ -160,6 +169,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         option(L("Voltar ao topo central"), "resetPosition")
         option(L("Modo privado"), "privacy", check: store.privacy)
         option(L("Mostrar resolvidas"), "resolved", check: store.showResolved)
+        option(L("Grupos por pasta…"), "folderRules")
         menu.addItem(languageMenuItem())
         let login = SMAppService.mainApp.status
         let loginTitle = login == .requiresApproval ? L("Abrir ao iniciar sessão (requer aprovação)…") : L("Abrir ao iniciar sessão")
@@ -240,6 +250,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.togglePin()
         case "privacy": store.privacy.toggle()
         case "resolved": store.showResolved.toggle()
+        case "folderRules": DispatchQueue.main.async { [weak self] in self?.editFolderRules() }
         case "login":
             let enable = item.state != .on
             DispatchQueue.main.async { [weak self] in self?.setOpenAtLogin(enable) }

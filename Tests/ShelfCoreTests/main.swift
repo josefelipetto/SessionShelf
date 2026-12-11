@@ -13,6 +13,7 @@ do {
     try testLocalization()
     try testLoginItem()
     try testShelf()
+    try testFolderRules()
     try testShelfPosition()
     try testTitles()
     try testClaudeReader()
