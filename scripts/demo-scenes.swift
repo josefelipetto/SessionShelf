@@ -1,6 +1,6 @@
 // From the repository root, with the debug ShelfCore target built:
 //   swiftc -parse-as-library -package-name sessionshelf -I .build/debug/Modules \
-//     scripts/demo-scenes.swift Sources/SessionShelf/{Store,ShelfView,ShelfPanel,SessionLabels}.swift \
+//     scripts/demo-scenes.swift Sources/SessionShelf/{Store,ShelfView,ShelfPanel,SessionLabels,MenuSessionsView}.swift \
 //     .build/debug/ShelfCore.build/*.swift.o -lsqlite3 -o .build/debug/demo-scenes
 //   .build/debug/demo-scenes .build/movie/assets
 // scripts/render-demo-video.sh composites the shelf snapshots under <output>/{en,pt}/.
@@ -104,6 +104,12 @@ struct DemoScenes {
         store.loadPreview(ready.map(\.session))
         let readyStages: [Stage] = [.waiting, .review, .running, .running]
         try save("ready", ids, stages: readyStages, selected: ids[0], pending: 2, running: 2)
+
+        precondition(store.menuCounts.reply == 1 && store.menuCounts.unread == 1 && store.menuCounts.running == 2)
+        try snapshot(store, to: folder.appendingPathComponent("statusList.png"), statusList: true)
+        store.setExpanded(false)
+        try save("compactMixed", ids, stages: readyStages, selected: ids[0], pending: 2, running: 2, expanded: false)
+        store.setExpanded(true)
 
         let review = store.rows[1]
         store.select(review)
@@ -210,10 +216,20 @@ struct DemoScenes {
         view.layoutSubtreeIfNeeded()
     }
 
-    private static func snapshot(_ store: Store, to file: URL, menu: MenuState? = nil) throws {
-        let frame = CGRect(origin: .zero, size: store.expanded ? store.expandedSize : ShelfView.compactSize(for: store))
-        let host = NSHostingView(rootView: ShelfView(store: store))
+    private static func snapshot(_ store: Store, to file: URL, menu: MenuState? = nil, statusList: Bool = false) throws {
+        let size: NSSize
+        let host: NSView
+        if statusList {
+            size = MenuSessionsView.size(for: store, attentionID: nil)
+            let list = MenuSessionsView(store: store, openSession: { _ in }, showOptions: {}, showAll: {})
+            host = NSHostingView(rootView: list.background(Color(nsColor: .windowBackgroundColor)))
+        } else {
+            size = store.expanded ? store.expandedSize : ShelfView.compactSize(for: store)
+            host = NSHostingView(rootView: ShelfView(store: store))
+        }
+        let frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        if statusList { window.appearance = NSAppearance(named: .darkAqua) }
         window.backgroundColor = .clear
         window.isOpaque = false
         let container = NSView(frame: frame)

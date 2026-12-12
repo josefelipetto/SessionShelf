@@ -6,9 +6,9 @@ O SessionShelf reúne as sessões do Claude Code e do Codex, tanto dos aplicativ
 
 [Instalar no Mac](#instalar-no-mac) · [Primeiro teste](#primeiro-teste) · [Relatar um problema](https://github.com/josefelipetto/SessionShelf/issues/new) · [English](README.md)
 
-[![A revisão do Codex vai para o início ao receber uma estrela. O menu do cartão mostra prioridades e etiquetas. A faixa se expande para doze sessões.](docs/session-shelf-pt.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4)
+[![A barra de menus e a faixa flutuante mostram uma pergunta, uma mensagem não lida e duas sessões em andamento. Ao abrir a revisão do Codex no terminal, o ponto azul some.](docs/session-shelf-pt.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4)
 
-*Sessões fictícias* · [Ver demonstração (24 s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4) · [Captura de tela](docs/expanded.png)
+*Sessões fictícias* · [Ver demonstração (28 s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf-pt.mp4) · [Captura de tela](docs/expanded.png)
 
 ## Leia agora, resolva depois
 
