@@ -53,7 +53,7 @@ func renderDemo(to folder: URL) throws {
     try checkPageSizePreference()
     try checkManualSorting()
     try checkMenuPresentation()
-    checkActivityBadges()
+    try checkActivityCounters()
     checkFolderFilters()
     let store = Store(demo: true)
     func render<Content: View>(_ name: String, size: NSSize, view: Content,
@@ -74,7 +74,7 @@ func renderDemo(to folder: URL) throws {
         try data.write(to: folder.appendingPathComponent(name + ".png"))
     }
     func snapshot(_ name: String) throws {
-        try render(name, size: store.expanded ? store.expandedSize : ShelfView.small, view: ShelfView(store: store))
+        try render(name, size: store.expanded ? store.expandedSize : ShelfView.compactSize(for: store), view: ShelfView(store: store))
     }
     func menuSnapshot(_ name: String) throws {
         let menu = MenuSessionsView(store: store, openSession: { _ in }, showOptions: {}, showAll: {})
@@ -90,7 +90,7 @@ func renderDemo(to folder: URL) throws {
     try snapshot("compact")
     store.apply(.setFavorite(false), to: first)
     store.setExpanded(true)
-    precondition(store.processingCount == 1 && store.rows[0].priority == .urgent)
+    precondition(store.shelfCounts.running == 1 && store.rows[0].priority == .urgent)
     let tagged = store.rows[1]
     store.select(tagged)
     for language in [AppLanguage.en, .es, .pt] {
@@ -99,11 +99,11 @@ func renderDemo(to folder: URL) throws {
         precondition(Stage.running.label == [.en: "Running", .es: "En curso", .pt: "Processando"][language])
         try snapshot("labels-" + language.rawValue)
     }
-    store.toggleProcessing()
+    store.toggleActivityFilter(.running)
     precondition(store.rows.count == 1 && store.rows[0].stage == .running)
     try snapshot("processing")
     store.setExpanded(false)
-    precondition(!store.processingOnly && store.pending == 2)
+    precondition(store.activityFilter == nil && store.shelfCounts.reply == 1 && store.shelfCounts.unread == 1)
     store.setExpanded(true)
     store.setSort(.tag)
     precondition(store.rows.first?.id == tagged.id)
@@ -112,22 +112,22 @@ func renderDemo(to folder: URL) throws {
     store.area = .work
     store.privacy = true
     try snapshot("private")
-    precondition(store.rows.count == 2 && store.pending == 2)
+    precondition(store.rows.count == 2 && store.shelfCounts.reply == 1 && store.shelfCounts.unread == 1)
     store.privacy = false
     let row = store.rows[1]
     store.open(row)
-    precondition(store.pending == 2)
+    precondition(store.shelfCounts.reply == 1 && store.shelfCounts.unread == 0)
     store.apply(.setFavorite(true), to: row)
     precondition(store.rows.first?.id == row.id && store.rows.first?.isFavorite == true)
-    precondition(store.rows.first?.stage == row.stage && store.pending == 2)
+    precondition(store.rows.first?.stage == row.stage && store.shelfCounts.reply == 1 && store.shelfCounts.unread == 0)
     store.apply(.resolve, to: row)
-    precondition(store.pending == 1 && !store.rows.contains { $0.id == row.id })
+    precondition(store.shelfCounts.reply == 1 && store.shelfCounts.unread == 0 && !store.rows.contains { $0.id == row.id })
     store.showResolved = true
     precondition(store.rows.contains { $0.stage == .resolved })
     store.apply(.reopen, to: row)
-    precondition(store.pending == 2 && store.rows.first?.isFavorite == true)
+    precondition(store.shelfCounts.reply == 1 && store.shelfCounts.unread == 0 && store.rows.first?.isFavorite == true)
     store.area = .personal
-    precondition(store.pending == 0 && store.globalPending.count == 2)
+    precondition(store.shelfCounts.reply == 0 && store.shelfCounts.unread == 0 && store.menuCounts.reply == 1 && store.menuCounts.unread == 0)
     let busy = (0..<16).map { n in
         Session(provider: n % 2 == 0 ? .codex : .claude, externalID: UUID().uuidString,
                 title: "Conferir a revisão de uma mudança de integração em uma PR muito longa",
@@ -135,7 +135,7 @@ func renderDemo(to folder: URL) throws {
                 status: .review, updatedAt: Date().addingTimeInterval(-Double(n) * 4000), revision: "example")
     }
     store.loadPreview(busy)
-    precondition(store.pages == 4 && store.pending == 16)
+    precondition(store.pages == 4 && store.shelfCounts.unread == 16)
     store.changePage(1)
     precondition(store.cards.first?.session == busy[4])
     try snapshot("many")
@@ -143,7 +143,7 @@ func renderDemo(to folder: URL) throws {
     try snapshot("many-compact")
     let active = Demo.sessions[2]
     store.loadPreview(busy + [active])
-    precondition(store.processingCount == 1 && store.pending == 16 && store.pages == 5)
+    precondition(store.shelfCounts.running == 1 && store.shelfCounts.unread == 16 && store.pages == 5)
     try snapshot("processing-compact")
     store.setExpanded(true)
     store.apply(.priority(.urgent), to: store.rows.last!)
@@ -219,8 +219,8 @@ func renderDemo(to folder: URL) throws {
     store.privacy = true
     try snapshot("private-en")
     store.privacy = false
-    store.toggleProcessing()
-    precondition(store.processingOnly && store.rows.count == 2)
+    store.toggleActivityFilter(.running)
+    precondition(store.activityFilter == .running && store.rows.count == 2)
     try snapshot("processing-en")
 
     func folders(_ name: String, _ rules: FolderRules, privacy: Bool = false) throws {
@@ -289,7 +289,7 @@ private func checkMenuPresentation() throws {
     scan(waiting, at: 2)
     scan(waiting, at: 4)
     scan(sample("Notes", .waiting, at: 6, personal: true), at: 6)
-    precondition(alerted == [waiting.id] && store.globalPending.count == 2)
+    precondition(alerted == [waiting.id] && store.menuCounts.reply == 2 && store.menuCounts.unread == 0)
     guard let row = store.menuRows.first(where: { $0.id == waiting.id }) else { throw CocoaError(.coderInvalidValue) }
     store.apply(.setFavorite(true), to: row)
     store.apply(.tags(["QA"]), to: row)
@@ -323,28 +323,70 @@ private func checkMenuPresentation() throws {
 }
 
 @MainActor
-private func checkActivityBadges() {
+private func checkActivityCounters() throws {
     let store = Store(demo: true)
-    let sessions = englishExamples().map(\.session)
-    let failed = Session(provider: .codex, externalID: "error", title: "Failed example", directory: "/Work/Example",
-                         message: "", status: .failed, updatedAt: .now, revision: "example")
-    store.loadPreview(sessions + [failed])
+    let samples = englishExamples().map(\.session)
+    let mixed = ActivityCounts(reply: 1, unread: 1, running: 2)
+    let runningOnly = ActivityCounts(reply: 0, unread: 0, running: 1)
+    let failed = Session(provider: .codex, externalID: "system-error", title: "Failed example",
+                         directory: "/Work/Example", message: "", status: .failed, updatedAt: .now, revision: "error")
+    store.loadPreview(samples + [failed])
+    precondition(store.menuCounts == mixed && store.shelfCounts == mixed)
     store.area = .personal
-    precondition(store.menuBadge == .attention(3) && store.shelfBadge == .running(1))
     store.privacy = true
     store.apply(.setFavorite(true), to: store.rows[0])
-    precondition(store.menuRows[0].stage == .running && store.menuBadge == .attention(3))
+    precondition(store.menuCounts == mixed && store.shelfCounts == runningOnly)
     store.area = nil
-    store.toggleProcessing()
-    precondition(store.shelfBadge == .running(2) && store.menuBadge == .attention(3))
+    for kind in ActivityKind.allCases {
+        store.toggleActivityFilter(kind)
+        precondition(store.rows.count == mixed[kind] && store.rows.allSatisfy { $0.activity == kind })
+        precondition(store.menuCounts == mixed && store.shelfCounts == mixed)
+        store.toggleActivityFilter(kind)
+        precondition(store.activityFilter == nil)
+    }
+
+    let waiting = store.menuRows.first { $0.activity == .reply }!
+    let unread = store.menuRows.first { $0.activity == .unread }!
+    store.presentationMode = .menuBarOnly
+    store.select(unread)
+    store.open(waiting)
+    precondition(store.menuCounts == mixed)
+    var didOpen = false
+    store.open(unread) { didOpen = $0 }
+    precondition(didOpen && store.menuCounts.reply == 1 && store.menuCounts.unread == 0)
+    store.apply(.setFavorite(true), to: unread)
+    store.receive(Scan(sessions: samples))
+    precondition(store.menuCounts.unread == 0 && store.shelfCounts.unread == 0)
+
+    let previous = unread.session
+    let followUp = Session(provider: previous.provider, externalID: previous.externalID, title: previous.title,
+                           directory: previous.directory, message: "I have new results.", status: .review,
+                           updatedAt: .now, revision: "follow-up", terminal: previous.terminal)
+    store.receive(Scan(sessions: samples.filter { $0.id != previous.id } + [followUp]))
+    precondition(store.menuCounts == mixed)
+    let followUpRow = store.menuRows.first { $0.id == previous.id }!
+    store.apply(.resolve, to: followUpRow)
     store.showResolved = true
-    for row in store.menuRows where row.stage.pending { store.apply(.resolve, to: row) }
-    precondition(store.menuBadge == .running(2))
-    store.loadPreview(Demo.sessions.filter { $0.status == .idle })
-    precondition(store.menuBadge == .quiet && store.shelfBadge == .quiet)
+    precondition(store.menuCounts.unread == 0 && store.menuRows.contains { $0.stage == .resolved })
     store.loadPreview([])
-    precondition(store.menuBadge == .quiet)
-    print("OK · Indicadores de atenção, processamento e repouso, com filtros e favoritos")
+    precondition(store.menuCounts == ActivityCounts() && store.shelfCounts == ActivityCounts())
+
+    // An unavailable desktop link takes the normal failure path without opening another app.
+    let suite = "SessionShelf.failedOpen." + UUID().uuidString
+    guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileReadUnknown) }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+    }
+    let live = Store(defaults: defaults, stateURL: folder.appendingPathComponent("decisions.json"))
+    let unreachable = Session(provider: .codex, externalID: "invalid-link", title: "Unreachable",
+                              directory: "/Work", message: "Done.", status: .review, updatedAt: .now, revision: "r1")
+    live.receive(Scan(sessions: [unreachable]))
+    var opened: Bool?
+    live.open(live.menuRows[0]) { opened = $0 }
+    precondition(opened == false && live.menuCounts.unread == 1)
+    print("OK · Contadores simultâneos, filtros, leitura ao abrir e novas mensagens")
 }
 
 @MainActor
@@ -402,20 +444,20 @@ private func checkManualSorting() throws {
 private func checkFolderFilters() {
     let store = Store(demo: true)
     store.area = .work
-    precondition(store.pending == 2 && !store.hasOther)
+    precondition(store.shelfCounts.reply == 1 && store.shelfCounts.unread == 1 && !store.hasOther)
     var rules = FolderRules()
     rules.assign("/Work", to: .personal)
     rules.inferUnmatched = false
     store.setFolderRules(rules)
-    precondition(store.rows.isEmpty && store.hasOther && store.globalPending.count == 2)
-    precondition(store.globalPending.allSatisfy { $0.group == .personal })
+    precondition(store.rows.isEmpty && store.hasOther && store.menuCounts.reply == 1 && store.menuCounts.unread == 1)
+    precondition(store.menuRows.filter { $0.activity == .reply || $0.activity == .unread }.allSatisfy { $0.group == .personal })
     store.area = .personal
-    precondition(store.pending == 2 && store.processingCount == 0)
+    precondition(store.shelfCounts.reply == 1 && store.shelfCounts.unread == 1 && store.shelfCounts.running == 0)
     store.area = .other
-    precondition(store.processingCount == 1 && store.rows.count == 2)
-    store.toggleProcessing()
+    precondition(store.shelfCounts.running == 1 && store.rows.count == 2)
+    store.toggleActivityFilter(.running)
     store.setFolderRules(FolderRules())
-    precondition(!store.hasOther && !store.processingOnly && store.rows.isEmpty)
+    precondition(!store.hasOther && store.activityFilter == nil && store.rows.isEmpty)
     print("OK · Filtros, pendências e sessões em andamento após mudar as regras de pasta")
 }
 
@@ -457,7 +499,7 @@ private func checkPanelDrag() throws {
     for expanded in [false, true] {
         let store = Store(demo: true)
         store.setExpanded(expanded)
-        let size = expanded ? store.expandedSize : ShelfView.small
+        let size = expanded ? store.expandedSize : ShelfView.compactSize(for: store)
         let panel = ShelfPanel(defaults: defaults)
         let host = NSHostingView(rootView: ShelfView(store: store).onHover { _ in })
         host.sizingOptions = []
@@ -494,7 +536,7 @@ private func checkPanelDrag() throws {
         try send(.leftMouseDown, at: start)
         try send(.leftMouseDragged, at: NSPoint(x: start.x - 30, y: start.y - 60))
         precondition(panel.frame == initial.offsetBy(dx: -30, dy: -60))
-        panel.place(size: expanded ? ShelfView.small : store.expandedSize)
+        panel.place(size: expanded ? ShelfView.compactSize(for: store) : store.expandedSize)
         precondition(panel.frame.size == size && defaults.data(forKey: "shelfPosition") == nil)
         let target = NSScreen.screens.last ?? primary
         let bounds = target.visibleFrame
@@ -505,7 +547,7 @@ private func checkPanelDrag() throws {
         precondition(!panel.isDragging && panel.screenID == target.shelfID && panel.frame.origin == destination)
 
         let restored = ShelfPanel(defaults: defaults)
-        restored.place(size: expanded ? ShelfView.small : store.expandedSize)
+        restored.place(size: expanded ? ShelfView.compactSize(for: store) : store.expandedSize)
         precondition(bounds.contains(restored.frame))
         restored.place(size: size)
         precondition(restored.frame == panel.frame)

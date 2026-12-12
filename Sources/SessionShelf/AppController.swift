@@ -13,7 +13,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hoverJob: DispatchWorkItem?
     private var handlingMenu = false
     private var menuDepth = 0
-    private var overCompactGrip = false
+    private var overCompactControl = false
 
     init(store: Store, panelDefaults: UserDefaults = .standard) {
         self.store = store
@@ -26,6 +26,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = NSImage(systemSymbolName: SessionShelfSymbol.stack, accessibilityDescription: nil)
         item.button?.imagePosition = .imageLeading
         item.button?.target = self
         item.button?.action = #selector(statusClick)
@@ -55,9 +56,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if !self.inside() { self.hover(false) }
             }
         }
-        let shelf = ShelfView(store: store, compactGripHover: { [weak self] entered in
+        let shelf = ShelfView(store: store, compactControlHover: { [weak self] entered in
             guard let self, self.store.presentationMode == .floating else { return }
-            self.overCompactGrip = entered
+            self.overCompactControl = entered
             if entered { self.hoverJob?.cancel() }
             else if self.inside() { self.hover(true) }
         })
@@ -87,21 +88,22 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateStatusButton() {
         guard let button = item.button else { return }
-        let state = store.menuBadge
-        let symbol = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
-        switch state {
-        case .attention(let count), .running(let count):
-            let number = count.formatted(.number.locale(Locale(identifier: store.localeID)))
-            // The menu bar renders template symbols monochrome, even on a tinted button.
-            let colored = symbol?.withSymbolConfiguration(.init(paletteColors: [state.tint]))
-            colored?.isTemplate = false
-            button.image = colored ?? symbol
-            button.attributedTitle = NSAttributedString(string: " " + number, attributes: [.foregroundColor: state.tint])
-        case .quiet:
-            button.image = symbol
-            button.title = ""
+        let counts = store.menuCounts
+        let locale = Locale(identifier: store.localeID)
+        let title = NSMutableAttributedString()
+        var descriptions: [String] = []
+        for kind in ActivityKind.allCases where counts[kind] > 0 {
+            if title.length > 0 { title.append(NSAttributedString(string: " ")) }
+            let number = counts[kind].formatted(.number.locale(locale))
+            title.append(NSAttributedString(attachment: kind.statusAttachment))
+            title.append(NSAttributedString(string: " " + number, attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: kind.tint
+            ]))
+            descriptions.append(kind.countLabel(counts[kind]))
         }
-        let label = L("SessionShelf") + " · " + state.accessibilityLabel
+        button.attributedTitle = title
+        let label = L("SessionShelf") + " · " + (descriptions.isEmpty ? L("Em dia") : descriptions.joined(separator: ", "))
         let help = store.presentationMode == .menuBarOnly
             ? L("Passe o mouse ou clique para ver as sessões. Botão direito para opções.")
             : L("Clique para fixar ou recolher. Botão direito para opções.")
@@ -112,7 +114,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updatePresentation() {
         hoverJob?.cancel()
-        overCompactGrip = false
+        overCompactControl = false
         let dismissAlert = !store.menuBarAlertsEnabled && statusPopover?.attentionID != nil
         if store.presentationMode == .floating || dismissAlert {
             statusPopover?.close()
@@ -176,9 +178,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         guard !panel.isDragging else { return }
-        if store.expanded { overCompactGrip = false }
+        if store.expanded { overCompactControl = false }
         if let screen = panel.placementScreen { store.updateVisibleSize(screen.visibleFrame.size) }
-        panel.place(size: store.expanded ? store.expandedSize : ShelfView.small)
+        panel.place(size: store.expanded ? store.expandedSize : ShelfView.compactSize(for: store))
         panel.orderFrontRegardless()
     }
 
@@ -186,10 +188,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func hover(_ inside: Bool) {
         hoverJob?.cancel()
-        if !inside { overCompactGrip = false }
-        guard store.presentationMode == .floating, !panel.isDragging, !overCompactGrip, !store.pinned, !store.hidden, !handlingMenu, menuDepth == 0 else { return }
+        if !inside { overCompactControl = false }
+        guard store.presentationMode == .floating, !panel.isDragging, !overCompactControl, !store.pinned, !store.hidden, !handlingMenu, menuDepth == 0 else { return }
         let job = DispatchWorkItem { [weak self] in
-            guard let self, self.store.presentationMode == .floating, !self.panel.isDragging, !self.overCompactGrip,
+            guard let self, self.store.presentationMode == .floating, !self.panel.isDragging, !self.overCompactControl,
                   !self.store.pinned, !self.store.hidden, !self.handlingMenu, self.menuDepth == 0,
                   self.inside() == inside else { return }
             self.store.setExpanded(inside)
@@ -365,5 +367,36 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "quit": NSApp.terminate(nil)
         default: break
         }
+    }
+}
+
+private extension ActivityKind {
+    /// Draw at the menu bar's scale. The digit and its mark share the same
+    /// appearance-aware color, while the base stack remains a template image.
+    var statusAttachment: NSTextAttachment {
+        let attachment = NSTextAttachment()
+        switch self {
+        case .reply, .unread:
+            let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(paletteColors: [tint]))
+            image?.isTemplate = false
+            attachment.image = image
+            attachment.bounds = self == .reply
+                ? NSRect(x: 0, y: -2, width: 14, height: 13)
+                : NSRect(x: 0, y: 1, width: 8, height: 8)
+        case .running:
+            attachment.image = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { rect in
+                let arc = NSBezierPath()
+                arc.appendArc(withCenter: NSPoint(x: rect.midX, y: rect.midY),
+                              radius: 4.8, startAngle: 48, endAngle: 350)
+                arc.lineWidth = 1.8
+                arc.lineCapStyle = .round
+                self.tint.setStroke()
+                arc.stroke()
+                return true
+            }
+            attachment.bounds = NSRect(x: 0, y: -2, width: 12, height: 12)
+        }
+        return attachment
     }
 }

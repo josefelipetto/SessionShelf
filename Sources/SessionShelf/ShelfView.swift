@@ -4,17 +4,17 @@ import ShelfCore
 extension Stage {
     var color: Color {
         switch self {
-        case .waiting: return Color(red: 0.40, green: 0.72, blue: 1.0)
+        case .waiting: return Color(nsColor: ActivityKind.reply.tint)
         case .failed: return Color(red: 1, green: 0.46, blue: 0.49)
         case .review: return Color(red: 0.68, green: 0.73, blue: 1)
-        case .running: return Color(red: 0.37, green: 0.86, blue: 0.82)
+        case .running: return Color(nsColor: ActivityKind.running.tint)
         case .idle: return .white.opacity(0.65)
         case .resolved: return Color(red: 0.54, green: 0.83, blue: 0.53)
         }
     }
     var symbol: String {
         switch self {
-        case .waiting: return "questionmark.bubble.fill"
+        case .waiting: return ActivityKind.reply.symbol
         case .failed: return "exclamationmark.triangle.fill"
         case .review: return "text.badge.checkmark"
         case .running: return "arrow.triangle.2.circlepath"
@@ -26,21 +26,46 @@ extension Stage {
 
 struct ShelfView: View {
     @ObservedObject var store: Store
-    var compactGripHover: (Bool) -> Void = { _ in }
+    var compactControlHover: (Bool) -> Void = { _ in }
     @GestureState private var cardDrag: CardDrag?
     private let cardGap: CGFloat = 8
     private struct CardDrag: Equatable {
         var target: String?
         var after = false
     }
-    static let small = NSSize(width: 446, height: 36)
+    private static let compactHeight: CGFloat = 36
+    private static let compactGap: CGFloat = 6
+    private static let gripWidth: CGFloat = 20
+    private static let stackWidth: CGFloat = 24
+
+    private static func countText(_ count: Int, localeID: String) -> String {
+        count.formatted(.number.locale(Locale(identifier: localeID)))
+    }
+
+    private static func counterWidth(_ value: String) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        let numberWidth = ceil((value as NSString).size(withAttributes: [.font: font]).width)
+        // 15pt mark, 4pt spacing and 7pt of padding on each side.
+        return 33 + numberWidth
+    }
+
+    @MainActor
+    static func compactSize(for store: Store) -> NSSize {
+        let counts = store.shelfCounts
+        // Two outer insets, the drag grip and the always-visible stack button.
+        var width = 20 + gripWidth + compactGap + stackWidth
+        for kind in ActivityKind.allCases where counts[kind] > 0 {
+            width += compactGap + counterWidth(countText(counts[kind], localeID: store.localeID))
+        }
+        return NSSize(width: width, height: compactHeight)
+    }
     static let large = NSSize(width: 748, height: 278)
     let cellRadius: CGFloat = 12
     private let panel = Color(red: 0.086, green: 0.094, blue: 0.128)
     private let quiet = Color.white.opacity(0.67)
 
     var body: some View {
-        let size = store.expanded ? store.expandedSize : Self.small
+        let size = store.expanded ? store.expandedSize : Self.compactSize(for: store)
         VStack(spacing: 0) {
             if store.expanded {
                 header.frame(height: 42)
@@ -70,50 +95,33 @@ struct ShelfView: View {
     }
 
     @ViewBuilder private func activityControls(compact: Bool) -> some View {
-        let badge = store.shelfBadge
-        let area = compact ? store.area : nil
-        if store.processingOnly && !compact {
-            Button { store.toggleProcessing() } label: {
-                Label(L("Voltar"), systemImage: "chevron.left").fontWeight(.medium).fixedSize()
-            }
-        }
-        if case .running = badge {
-            processingButton(badge, area: area, primary: true)
-        } else {
-            if compact {
-                Button { store.setExpanded(true) } label: {
-                    badgeLabel(badge, area: area, primary: true)
+        let counts = store.shelfCounts
+        let status = store.loading ? L("Lendo…") : (counts == ActivityCounts() && readIssue == nil ? L("Em dia") : nil)
+        let context = [store.area?.label, status, readIssue].compactMap { $0 }
+        let stackLabel = ([L("Ver todas as sessões")] + context).joined(separator: " · ")
+        Button {
+            store.area = nil
+            store.setExpanded(true)
+        } label: {
+            Image(systemName: SessionShelfSymbol.stack)
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: Self.stackWidth, height: 26)
+                .contentShape(Rectangle())
+                .overlay(alignment: .bottomTrailing) {
+                    if readIssue != nil {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 9, weight: .bold)).foregroundStyle(.orange)
+                    }
                 }
-                .help(L("Mostrar fila"))
-            } else {
-                badgeLabel(badge, area: nil, primary: true)
+        }
+        .help(stackLabel)
+        .accessibilityLabel(stackLabel)
+        ForEach(ActivityKind.allCases, id: \.self) { kind in
+            if counts[kind] > 0 {
+                activityButton(kind, count: counts[kind])
+                    .onHover { inside in if compact { compactControlHover(inside) } }
             }
-            if store.processingCount > 0 {
-                processingButton(.running(store.processingCount), area: nil, primary: false)
-            }
         }
-    }
-
-    private func badgeLabel(_ badge: ActivityBadge, area: Area?, primary: Bool) -> some View {
-        let label = store.loading ? L("Lendo…") : badge.accessibilityLabel
-        let text: String
-        if let area, case .attention(let count) = badge {
-            text = "\(area.label) · \(count)"
-        } else {
-            text = [area?.label, label].compactMap { $0 }.joined(separator: " · ")
-        }
-        let issue = primary ? readIssue : nil
-        return HStack(spacing: 5) {
-            Image(systemName: badge.symbol)
-            Text(text).monospacedDigit()
-            if issue != nil { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-        }
-        .font(.system(size: primary ? 12 : 11, weight: .semibold))
-        .foregroundStyle(Color(nsColor: badge.tint))
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([area?.label, label, issue]
-            .compactMap { $0 }.joined(separator: " · "))
     }
 
     private var readIssue: String? {
@@ -121,23 +129,35 @@ struct ShelfView: View {
         return store.saveError ? L("Erro ao ler decisões") : nil
     }
 
-    private func processingButton(_ badge: ActivityBadge, area: Area?, primary: Bool) -> some View {
-        Button { store.toggleProcessing(); store.setExpanded(true) } label: {
-            badgeLabel(badge, area: area, primary: primary)
-                .padding(.horizontal, 7).frame(height: 22)
-                .background(Color(nsColor: badge.tint).opacity(store.processingOnly ? 0.21 : 0.095),
-                            in: RoundedRectangle(cornerRadius: 7))
+    private func activityButton(_ kind: ActivityKind, count: Int) -> some View {
+        let selected = store.activityFilter == kind
+        let value = Self.countText(count, localeID: store.localeID)
+        let color = Color(nsColor: kind.tint)
+        let label = [store.area?.label, kind.countLabel(count)].compactMap { $0 }.joined(separator: " · ")
+        return Button {
+            store.toggleActivityFilter(kind)
+            store.setExpanded(true)
+        } label: {
+            HStack(spacing: 4) {
+                ActivityMark(kind: kind)
+                Text(value).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+            }
+            .foregroundStyle(color)
+            .frame(width: Self.counterWidth(value), height: 24)
+            .background(color.opacity(selected ? 0.22 : 0.095), in: RoundedRectangle(cornerRadius: 7))
+            .overlay { if selected { RoundedRectangle(cornerRadius: 7).strokeBorder(color, lineWidth: 1) } }
+            .contentShape(Rectangle())
         }
-        .help(store.processingOnly ? L("Voltar à fila completa") : L("Mostrar apenas sessões processando"))
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
-
-    private var compactLimit: Int { store.processingCount == 0 ? 7 : 4 }
 
     private func summary(_ row: Row) -> String {
         let tags = store.privacy ? [] : row.tags
         let priority = row.priority == .normal ? [] : [row.priority.label]
         let favorite = row.isFavorite ? [L("Favorita")] : []
-        return ([displayTitle(row), row.stage.label, row.session.provider.name, age(row.session.updatedAt, now: .now)] + favorite + priority + tags)
+        return ([displayTitle(row), row.activityLabel, row.session.provider.name, age(row.session.updatedAt, now: .now)] + favorite + priority + tags)
             .joined(separator: " · ")
     }
 
@@ -152,7 +172,7 @@ struct ShelfView: View {
             }
         }
         .foregroundStyle(.white.opacity(0.53))
-        .frame(width: 20, height: 30)
+        .frame(width: Self.gripWidth, height: 30)
         .overlay { ShelfDragRegion() }
         .help(L("Arraste para mover a faixa"))
         .accessibilityElement(children: .ignore)
@@ -164,37 +184,10 @@ struct ShelfView: View {
     }
 
     private var compact: some View {
-        HStack(spacing: 6) {
-            grip.onHover(perform: compactGripHover)
+        HStack(spacing: Self.compactGap) {
+            grip.onHover(perform: compactControlHover)
             activityControls(compact: true)
-            Rectangle().fill(.white.opacity(0.16)).frame(width: 1, height: 14)
-            if store.rows.isEmpty {
-                Text(store.loading ? L("Buscando sessões locais") : L("Nenhuma sessão visível"))
-                    .font(.system(size: 11)).foregroundStyle(quiet)
-            }
-            ForEach(store.rows.prefix(compactLimit)) { row in
-                Button { store.open(row) } label: {
-                    SessionStateMark(stage: row.stage)
-                        .font(.system(size: 11, weight: .semibold))
-                        .frame(width: 20, height: 20)
-                        .background(row.stage.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(alignment: .topTrailing) {
-                            if row.priority != .normal {
-                                Circle().fill(row.priority.tint).frame(width: 6, height: 6)
-                                    .overlay(Circle().stroke(panel, lineWidth: 1)).offset(x: 1, y: -1)
-                            }
-                        }
-                }
-                .contextMenu { context(row) }
-                .help(summary(row))
-                .accessibilityLabel(summary(row))
-            }
-            if store.rows.count > compactLimit {
-                Text("+\(store.rows.count - compactLimit)").font(.system(size: 11)).foregroundStyle(quiet).fixedSize()
-            }
-            dragSpace
-            icon("chevron.down", L("Expandir e fixar")) { store.togglePin() }
-        }.frame(height: Self.small.height)
+        }.frame(height: Self.compactHeight)
     }
 
     private var header: some View {
@@ -340,7 +333,7 @@ struct ShelfView: View {
 
     private func card(_ row: Row, dense: Bool) -> some View {
         let active = store.selection?.id == row.id
-        let color = row.stage.color
+        let color = row.activity.map { Color(nsColor: $0.tint) } ?? row.stage.color
         let padding: CGFloat = dense ? 8 : 10
         let favoriteAction = row.isFavorite ? L("Remover dos favoritos") : L("Adicionar aos favoritos")
         return ZStack {
@@ -395,10 +388,10 @@ struct ShelfView: View {
 
     private func cardStatus(_ row: Row) -> some View {
         HStack(spacing: 5) {
-            SessionStateMark(stage: row.stage)
-            Text(row.stage.label).lineLimit(1)
+            SessionStateMark(stage: row.stage, activity: row.activity)
+            Text(row.activityLabel).lineLimit(1)
         }
-        .font(.system(size: 11, weight: .semibold)).foregroundStyle(row.stage.color)
+        .font(.system(size: 11, weight: .semibold)).foregroundStyle(row.activity.map { Color(nsColor: $0.tint) } ?? row.stage.color)
         .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
     }
 
@@ -421,9 +414,9 @@ struct ShelfView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 HStack(spacing: 5) {
-                    SessionStateMark(stage: row.stage)
-                    Text(row.stage.label)
-                }.foregroundStyle(row.stage.color)
+                    SessionStateMark(stage: row.stage, activity: row.activity)
+                    Text(row.activityLabel)
+                }.foregroundStyle(row.activity.map { Color(nsColor: $0.tint) } ?? row.stage.color)
                 Text("·")
                 Text(row.group.label)
                 if !store.privacy && !row.session.directory.isEmpty {

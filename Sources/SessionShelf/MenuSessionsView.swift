@@ -104,7 +104,7 @@ struct MenuSessionsView: View {
             ? session.provider.name + " · " + String(session.externalID.suffix(4)) : session.title
         let folder = store.privacy ? "" : (session.directory as NSString).lastPathComponent
         let source = session.terminal == nil ? L("Aplicativo") : L("Terminal")
-        let context = [row.stage.label, session.provider.name, folder].filter { !$0.isEmpty }.joined(separator: " · ")
+        let context = [row.activityLabel, session.provider.name, folder].filter { !$0.isEmpty }.joined(separator: " · ")
         let message = store.privacy ? L("Títulos e mensagens ocultos no modo privado.") : session.message
         let summary = [title, context, source, row.isFavorite ? L("Favorita") : "", preview ? message : ""]
             .filter { !$0.isEmpty }.joined(separator: ", ")
@@ -112,9 +112,10 @@ struct MenuSessionsView: View {
         return HStack(spacing: 0) {
             Button { openSession(row) } label: {
                 HStack(spacing: 9) {
-                    SessionStateMark(stage: row.stage)
+                    SessionStateMark(stage: row.stage, activity: row.activity)
                         .frame(width: 26, height: 26)
-                        .background(Color(white: 0.16), in: RoundedRectangle(cornerRadius: 7))
+                        .background(row.activity == nil ? Color(white: 0.16) : Color.primary.opacity(0.07),
+                                    in: RoundedRectangle(cornerRadius: 7))
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             if row.isFavorite {

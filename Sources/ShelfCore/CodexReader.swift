@@ -49,7 +49,8 @@ public final class CodexReader {
                 title: row[3].isEmpty ? URL(fileURLWithPath: row[2]).lastPathComponent : row[3],
                 directory: row[2], message: result.message, status: result.status,
                 updatedAt: result.date, revision: result.revision,
-                terminal: row[1] == "cli" ? TerminalInfo(pid: nil) : nil)
+                terminal: row[1] == "cli" ? TerminalInfo(pid: nil) : nil,
+                hasAssistantMessage: result.status == .review || (result.status == .failed && result.hasAssistantErrorMessage))
             if row[1] == "vscode" {
                 session.codexTUIMarker = base.appendingPathComponent("tui-thread-reference-capabilities", isDirectory: true)
                     .appendingPathComponent(uuid.uuidString.lowercased(), isDirectory: false)
@@ -67,6 +68,7 @@ public final class CodexReader {
         var message = ""
         var turn = ""
         var item = ""
+        var hasAssistantErrorMessage = false
         var revision: String { "\(turn):\(status.rawValue):\(item)" }
     }
 
@@ -91,6 +93,14 @@ public final class CodexReader {
         case "failed":
             result.status = .failed
             result.message = Self.json(turn[5])["message"] as? String ?? L("Falha no Codex")
+            if !turn[4].isEmpty, let final = try db.query("""
+                SELECT item_json FROM thread_items WHERE thread_id = ? AND turn_id = ?
+                AND item_id = ? AND item_type = 'agentMessage' LIMIT 1
+                """, [id, turn[0], turn[4]]).first,
+               let text = Self.json(final[0])["text"] as? String, !text.isEmpty {
+                result.message = text
+                result.hasAssistantErrorMessage = true
+            }
             return result
         case "interrupted", "cancelled", "aborted": return result
         case "inProgress", "in_progress":
@@ -215,6 +225,10 @@ public final class CodexReader {
                 case ("event_msg", "error"), ("event_msg", "turn_failed"):
                     result = Snapshot(date: date, status: .failed,
                         message: payload["message"] as? String ?? L("Falha no Codex"), turn: turn, item: key)
+                    if let finalReply, !finalReply.isEmpty {
+                        result.message = finalReply
+                        result.hasAssistantErrorMessage = true
+                    }
                     finished = kind == "turn_failed"
                     pendingID = nil
                 case ("event_msg", "exec_approval_request"), ("event_msg", "apply_patch_approval_request"),

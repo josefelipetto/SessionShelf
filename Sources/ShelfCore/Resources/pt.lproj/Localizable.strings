@@ -160,3 +160,11 @@
 "Avisar quando uma sessão precisar de resposta" = "Avisar quando uma sessão precisar de resposta";
 "Passe o mouse ou clique para ver as sessões. Botão direito para opções." = "Passe o mouse ou clique para ver as sessões. Botão direito para opções.";
 "Ver todas as sessões" = "Ver todas as sessões";
+"Mensagem não lida" = "Mensagem não lida";
+"Mensagem lida" = "Mensagem lida";
+"%d sessão aguarda sua resposta" = "%d sessão aguarda sua resposta";
+"%d sessões aguardam sua resposta" = "%d sessões aguardam sua resposta";
+"%d sessão com mensagem não lida" = "%d sessão com mensagem não lida";
+"%d sessões com mensagem não lida" = "%d sessões com mensagem não lida";
+"%d sessão em execução" = "%d sessão em execução";
+"%d sessões em execução" = "%d sessões em execução";

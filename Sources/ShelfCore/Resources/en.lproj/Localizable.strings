@@ -160,3 +160,11 @@
 "Avisar quando uma sessão precisar de resposta" = "Notify when a session needs a reply";
 "Passe o mouse ou clique para ver as sessões. Botão direito para opções." = "Hover or click to view sessions. Right-click for options.";
 "Ver todas as sessões" = "View all sessions";
+"Mensagem não lida" = "Unread message";
+"Mensagem lida" = "Message read";
+"%d sessão aguarda sua resposta" = "%d session needs your reply";
+"%d sessões aguardam sua resposta" = "%d sessions need your reply";
+"%d sessão com mensagem não lida" = "%d session with an unread message";
+"%d sessões com mensagem não lida" = "%d sessions with unread messages";
+"%d sessão em execução" = "%d session running";
+"%d sessões em execução" = "%d sessions running";

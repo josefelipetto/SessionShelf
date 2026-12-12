@@ -58,6 +58,8 @@ func testClaudeReader() throws {
     try check(rows.count == 1 && rows[0].externalID == host && rows[0].terminal == nil,
               "Claude • usar o ID do Desktop sem duplicar a CLI")
     let original = rows[0]
+    var receipts = QueueState()
+    receipts.apply(.markRead, to: original)
     try check(original.status == .review && original.message == "Resultado final",
               "Claude • a resposta final vence um busy anterior e exclui raciocínio e subagentes")
     doc["lastFocusedAt"] = ms + 5000
@@ -66,6 +68,7 @@ func testClaudeReader() throws {
     rows = try snapshot()
     try check(rows.first?.revision == original.revision && rows.first?.updatedAt == original.updatedAt,
               "Claude • foco não reabre uma resposta resolvida")
+    try check(receipts.rows(rows).first?.activity == nil, "Claude • identificar a mesma mensagem após refoco")
     let progress: Object = ["type": "assistant", "uuid": "progress", "timestamp": ms + 400,
                             "message": ["stop_reason": "tool_use", "content": [["type": "text", "text": "Verificando"]]]]
     process["statusUpdatedAt"] = ms + 200
@@ -92,6 +95,13 @@ func testClaudeReader() throws {
     rows = try snapshot()
     try check(rows.first?.status == .waiting && rows.first?.message == L("Aguardando aprovação"),
               "Claude • pedido de permissão vivo tem precedência sobre resposta anterior")
+    doc["latestUserFrameAt"] = ms + 1100
+    try store(doc, metadata)
+    rows = try snapshot()
+    try check(rows.first?.status == .running && receipts.rows(rows).first?.activity == .running,
+              "Claude • entrada do usuário no Desktop supera waiting antigo mesmo antes de atualizar o registro do processo")
+    doc["latestUserFrameAt"] = nil
+    try store(doc, metadata)
     process["status"] = "busy"
     process["statusUpdatedAt"] = ms + 1200
     process["waitingFor"] = nil
@@ -111,6 +121,15 @@ func testClaudeReader() throws {
     rows = try snapshot()
     try check(rows.first?.status == .waiting && rows.first?.message == "Qual escopo?",
               "Claude • reconhecer pergunta final do turno atual")
+    doc["postTurnSummary"] = ["summarizes_uuid": "answer-1", "status_category": "blocked",
+                              "asks_user": false, "status_detail": "Dependência indisponível"] as Object
+    try store(doc, metadata)
+    rows = try snapshot()
+    try check(rows.first?.status == .review && receipts.rows(rows).first?.activity == nil,
+              "Claude • um bloqueio sem pedido de resposta não vira pergunta")
+    doc["postTurnSummary"] = ["summarizes_uuid": "answer-1", "status_category": "blocked",
+                              "asks_user": true, "needs_action": "Qual escopo?"] as Object
+    try store(doc, metadata)
     var newAnswer = answer
     newAnswer["uuid"] = "answer-2"
     newAnswer["timestamp"] = ms + 2000
@@ -118,9 +137,11 @@ func testClaudeReader() throws {
     rows = try snapshot()
     try check(rows.first?.status == .review && rows.first?.revision != original.revision,
               "Claude • ignorar o resumo de pergunta antiga quando já houve outro resultado")
+    try check(receipts.rows(rows).first?.activity == .unread, "Claude • um novo UUID com o mesmo texto precisa de leitura")
     try transcript([["type": "system", "subtype": "api_error", "timestamp": ms, "uuid": "api"]], log)
     rows = try snapshot()
-    try check(rows.first?.status == .failed, "Claude • detectar erro final")
+    try check(rows.first?.status == .failed && receipts.rows(rows).first?.activity == nil,
+              "Claude • detectar erro de sistema sem anunciá-lo como mensagem")
     try transcript([["type": "user", "timestamp": ms, "uuid": "stop",
                      "message": ["content": "[Request interrupted by user]"]]], log)
     rows = try snapshot()
@@ -164,6 +185,8 @@ func testClaudeReader() throws {
     rows = try snapshot()
     try check(rows.first?.status == .running && rows.first?.message != "Cor?",
               "Claude • um busy mais novo descarta a pergunta anterior no terminal")
+    try check(receipts.rows(rows).first?.activity == .running,
+              "Claude • pergunta respondida passa apenas ao contador de execução")
     resumed["status"] = "idle"
     resumed["statusUpdatedAt"] = ms + 2000
     try store(resumed, terminal)

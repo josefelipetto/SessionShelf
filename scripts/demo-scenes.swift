@@ -91,8 +91,9 @@ struct DemoScenes {
             precondition(store.localeID == language.rawValue && !store.privacy)
             precondition(store.cards.map(\.id) == visible && store.cards.map(\.stage) == stages, name)
             precondition(store.selection?.id == selected && store.expanded == expanded, name)
-            precondition(store.pending == pending && store.globalPending.count == pending, name)
-            precondition(store.processingCount == running && !store.processingOnly, name)
+            let counts = store.shelfCounts
+            precondition(counts.reply + counts.unread == pending && counts.running == running, name)
+            precondition(store.menuCounts == counts && store.activityFilter == nil, name)
             try snapshot(store, to: folder.appendingPathComponent(name + ".png"))
         }
 
@@ -119,9 +120,11 @@ struct DemoScenes {
         store.apply(.priority(.urgent), to: review)
         precondition(store.rows[0].priority == .urgent && store.rows[0].tags == ["PR", tag])
         try save("organized", starred, stages: stages, selected: ids[1], pending: 2, running: 2)
+        store.open(review)
         store.setExpanded(false)
-        try save("compact", starred, stages: stages, selected: ids[1], pending: 2, running: 2, expanded: false)
+        try save("compact", starred, stages: stages, selected: ids[1], pending: 1, running: 2, expanded: false)
         store.setExpanded(true)
+        try save("read", starred, stages: stages, selected: ids[1], pending: 1, running: 2)
         store.apply(.resolve, to: review)
         try save("closed", [ids[0], ids[2], ids[3]], stages: [.waiting, .running, .running],
                  selected: ids[0], pending: 1, running: 2)
@@ -208,7 +211,7 @@ struct DemoScenes {
     }
 
     private static func snapshot(_ store: Store, to file: URL, menu: MenuState? = nil) throws {
-        let frame = CGRect(origin: .zero, size: store.expanded ? store.expandedSize : ShelfView.small)
+        let frame = CGRect(origin: .zero, size: store.expanded ? store.expandedSize : ShelfView.compactSize(for: store))
         let host = NSHostingView(rootView: ShelfView(store: store))
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.backgroundColor = .clear
@@ -235,7 +238,7 @@ struct DemoScenes {
                         highlighted: L("Urgente"))
             }
         }
-        // Capture one turn of the native indicator, including the compact session shortcuts.
+        // Capture one turn of the running indicator used on session cards.
         let start = Date()
         let folder = file.deletingPathExtension()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

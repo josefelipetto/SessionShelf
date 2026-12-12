@@ -21,6 +21,8 @@ public struct Session: Identifiable, Equatable, Sendable {
     public let title: String
     public let directory: String
     public let message: String
+    /// A final assistant message, as distinct from a preview of a user prompt or a system error.
+    public let hasAssistantMessage: Bool
     public let status: SessionStatus
     public let updatedAt: Date
     public let revision: String
@@ -30,13 +32,14 @@ public struct Session: Identifiable, Equatable, Sendable {
 
     public init(provider: Provider, externalID: String, title: String, directory: String,
                 message: String, status: SessionStatus, updatedAt: Date, revision: String,
-                terminal: TerminalInfo? = nil) {
+                terminal: TerminalInfo? = nil, hasAssistantMessage: Bool? = nil) {
         self.terminal = terminal
         self.provider = provider
         self.externalID = externalID
         self.directory = directory
         self.title = Self.clean(title, max: 150)
         self.message = Self.clean(message, max: 600)
+        self.hasAssistantMessage = !self.message.isEmpty && (hasAssistantMessage ?? (status == .review))
         self.status = status
         self.updatedAt = updatedAt
         self.revision = revision

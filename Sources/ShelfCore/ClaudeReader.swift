@@ -137,12 +137,18 @@ public final class ClaudeReader {
         let date: Date?
         let status: SessionStatus
         let text: String
+        let assistantErrorWithText: Bool
     }
 
-    private func session(id: String, desktop doc: Desktop? = nil, live: Live? = nil, event: Event?) -> Session {
+    private func session(id: String, desktop doc: Desktop? = nil, live: Live? = nil, event transcript: Event?) -> Session {
         let isDesktop = id.hasPrefix("local_")
-        let directory = doc?.cwd ?? live?.cwd ?? event?.cwd ?? ""
-        let title = doc?.title ?? live?.name ?? event?.title ?? (directory as NSString).lastPathComponent
+        let directory = doc?.cwd ?? live?.cwd ?? transcript?.cwd ?? ""
+        let title = doc?.title ?? live?.name ?? transcript?.title ?? (directory as NSString).lastPathComponent
+        // Desktop can record the user's answer before the transcript and live
+        // process marker catch up. Their older question belongs to the previous turn.
+        let input = Self.dateFromNumber(doc?.latestUserFrameAt) ?? .distantPast
+        let transcriptDate = transcript?.date ?? Self.dateFromNumber(doc?.lastTurnEdgeAt) ?? .distantPast
+        let event = transcriptDate < input ? nil : transcript
         let summary = event == nil || event?.uuid == doc?.lastAssistantUuid ? doc?.summary : nil
         let date = max(event?.date ?? .distantPast, doc?.activity ?? .distantPast)
         let completed = event?.status == .review || event?.status == .failed || event?.status == .idle
@@ -156,7 +162,8 @@ public final class ClaudeReader {
             // AskUserQuestion is appended to the transcript.
             let pendingQuestion = event?.status == .waiting
                 && (event?.date ?? .distantFuture) >= (live.date ?? .distantPast)
-            status = live.status == "waiting" || pendingQuestion ? .waiting : .running
+            let liveWaiting = live.status == "waiting" && (live.date ?? .distantPast) >= input
+            status = liveWaiting || pendingQuestion ? .waiting : .running
             updated = max(updated, live.date ?? .distantPast)
             if status == .waiting && event?.status != .waiting {
                 message = live.waitingFor == "permission prompt" ? L("Aguardando aprovação") : L("Aguardando sua resposta")
@@ -168,7 +175,8 @@ public final class ClaudeReader {
             status = .failed
         } else if event?.status == .idle {
             status = .idle
-        } else if summary?.asks_user == true || summary?.status_category == "blocked" {
+        } else if summary?.asks_user == true || (summary?.asks_user == nil && summary?.status_category == "blocked"
+                   && summary?.needs_action?.isEmpty == false) {
             status = .waiting
             if let action = summary?.needs_action, !action.isEmpty { message = action }
         } else if summary?.status_category == "failed" {
@@ -179,10 +187,16 @@ public final class ClaudeReader {
             // Without a live process, a stray tool call is not evidence of work.
             status = .idle
         }
-        if message.isEmpty && status != .running { message = summary?.status_detail ?? "" }
+        let authoredFailure = status == .failed &&
+            (event?.assistantErrorWithText == true || event?.status == .review)
+        if message.isEmpty && status != .running {
+            message = summary?.status_detail ?? (status == .failed ? L("Erro na resposta do Claude") : "")
+        }
         return Session(provider: .claude, externalID: id, title: title.isEmpty ? "Claude Code" : title,
                        directory: directory, message: message, status: status, updatedAt: updated,
-                       revision: revision, terminal: isDesktop ? nil : TerminalInfo(pid: live?.pid))
+                       revision: revision, terminal: isDesktop ? nil : TerminalInfo(pid: live?.pid),
+                       hasAssistantMessage: authoredFailure || (status == .review && !message.isEmpty) ||
+                         (status == .waiting && event?.status == .review))
     }
 
     private func transcriptIndex() throws -> [String: URL] {
@@ -261,7 +275,8 @@ public final class ClaudeReader {
             guard let result = Self.outcome(row) else { continue }
             event = Event(entrypoint: row["entrypoint"] as? String, cwd: row["cwd"] as? String, title: title,
                           uuid: row["uuid"] as? String, date: dateFromStamp(row["timestamp"]),
-                          status: result.0, text: String(result.1.prefix(2400)))
+                          status: result.0, text: String(result.1.prefix(2400)),
+                          assistantErrorWithText: row["type"] as? String == "assistant" && result.0 == .failed && !result.1.isEmpty)
             break
         }
         tails[url] = Cached(stamp: stamp, value: event)
@@ -280,7 +295,7 @@ public final class ClaudeReader {
         switch row["type"] as? String {
         case "assistant":
             if row["isApiErrorMessage"] as? Bool == true || message?["stop_reason"] as? String == "error" {
-                return (.failed, text.isEmpty ? L("Erro na resposta do Claude") : text)
+                return (.failed, text)
             }
             for block in blocks where block["type"] as? String == "tool_use" {
                 if block["name"] as? String == "AskUserQuestion" {

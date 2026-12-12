@@ -32,6 +32,40 @@ public enum Stage: Int, Comparable, CaseIterable, Sendable {
     }
 }
 
+public enum ActivityKind: String, CaseIterable, Sendable {
+    case reply, unread, running
+}
+
+public struct ActivityCounts: Equatable, Sendable {
+    public var reply, unread, running: Int
+
+    public init(reply: Int = 0, unread: Int = 0, running: Int = 0) {
+        self.reply = reply
+        self.unread = unread
+        self.running = running
+    }
+
+    public init(rows: [Row]) {
+        self.init()
+        for row in rows {
+            switch row.activity {
+            case .reply: reply += 1
+            case .unread: unread += 1
+            case .running: running += 1
+            case nil: break
+            }
+        }
+    }
+
+    public subscript(_ kind: ActivityKind) -> Int {
+        switch kind {
+        case .reply: return reply
+        case .unread: return unread
+        case .running: return running
+        }
+    }
+}
+
 public enum Priority: Int, Codable, CaseIterable, Sendable {
     case urgent = 0, high = 1, normal = 2, low = 3
 
@@ -91,10 +125,11 @@ public struct ShelfRecord: Codable, Equatable, Sendable {
     public var tags: [String]?
     public var isFavorite = false
     public var resolution: String?
+    public var lastRead: String?
 
     // Keep the on-disk key so existing “Mine” selections become favorites.
     private enum CodingKeys: String, CodingKey {
-        case group, priority, tags, resolution
+        case group, priority, tags, resolution, lastRead
         case isFavorite = "mine"
     }
     public init() {}
@@ -156,6 +191,23 @@ public struct QueueState: Codable, Equatable, Sendable {
         return Data(SHA256.hash(data: Data(value.utf8))).base64EncodedString()
     }
 
+    private func messageFingerprint(_ session: Session) -> String {
+        let identity = session.revision.isEmpty ? session.message : session.revision
+        return Data(SHA256.hash(data: Data(identity.utf8))).base64EncodedString()
+    }
+
+    private func activity(for session: Session, stage: Stage) -> ActivityKind? {
+        switch stage {
+        case .waiting: return .reply
+        case .running: return .running
+        case .failed, .review:
+            guard session.hasAssistantMessage else { return nil }
+            if let read = records[session.id]?.lastRead, read == messageFingerprint(session) { return nil }
+            return .unread
+        case .idle, .resolved: return nil
+        }
+    }
+
     public func stage(_ session: Session) -> Stage {
         if let closedRevision = records[session.id]?.resolution,
            closedRevision == fingerprint(session) { return .resolved }
@@ -177,7 +229,7 @@ public struct QueueState: Codable, Equatable, Sendable {
     }
 
     public enum Action {
-        case resolve, reopen, setFavorite(Bool), assign(Group?), priority(Priority), tags([String])
+        case resolve, reopen, markRead, setFavorite(Bool), assign(Group?), priority(Priority), tags([String])
     }
 
     private static func cleanTags(_ input: [String]) -> [String]? {
@@ -194,6 +246,9 @@ public struct QueueState: Codable, Equatable, Sendable {
         switch action {
         case .resolve: record.resolution = fingerprint(session)
         case .reopen: record.resolution = nil
+        case .markRead:
+            guard session.hasAssistantMessage else { return }
+            record.lastRead = messageFingerprint(session)
         case let .setFavorite(value): record.isFavorite = value
         case let .assign(group): record.group = group
         case let .priority(value): record.priority = value == .normal ? nil : value
@@ -215,7 +270,7 @@ public struct QueueState: Codable, Equatable, Sendable {
             let stage = self.stage(item)
             if !showResolved && stage == .resolved { return nil }
             let record = records[item.id]
-            return Row(session: item, stage: stage, group: area, hasManualGroup: record?.group != nil,
+            return Row(session: item, stage: stage, activity: activity(for: item, stage: stage), group: area, hasManualGroup: record?.group != nil,
                        isFavorite: record?.isFavorite == true,
                        priority: record?.priority ?? .normal, tags: record?.tags ?? [])
         }.sorted { sort.precedes($0, $1, manualRanks: ranks) }
@@ -238,6 +293,7 @@ public struct QueueState: Codable, Equatable, Sendable {
 public struct Row: Identifiable, Equatable, Sendable {
     public let session: Session
     public let stage: Stage
+    public let activity: ActivityKind?
     public let group: Group
     public let hasManualGroup: Bool
     public let isFavorite: Bool

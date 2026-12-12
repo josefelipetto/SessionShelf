@@ -16,15 +16,20 @@ O Codex encontrou um bug na PR #482. Você abre a revisão e, logo em seguida, t
 
 Clique na **estrela** para manter a sessão no início da fila, mesmo depois do período selecionado. Quando corrigir o bug, clique em **Fechar** para tirar o cartão da faixa. A conversa continua aberta no agente. Na próxima resposta, o cartão volta com a estrela.
 
-O ponto azul indica que a sessão aguarda sua resposta (**Responder**). O anel gira enquanto o agente trabalha (**Processando**). Os dois aparecem nos cartões e nos atalhos da faixa recolhida. Com **Reduzir movimento** ativado no macOS, o anel fica parado. Passe o mouse sobre um cartão para ler a última mensagem e clique para voltar à sessão.
+A faixa recolhida tem três contadores. O **balão âmbar com interrogação** conta as sessões que aguardam sua resposta ou aprovação. O **ponto azul** conta as sessões com mensagem não lida. O **anel verde-água** conta as que estão rodando. Clique em um contador para ver suas sessões ou nas janelas empilhadas para voltar à fila.
 
-![Faixa compacta com duas pendências e uma sessão em processamento](docs/compact.png)
+<img src="docs/compact.png" width="211" alt="Faixa compacta com contadores separados de perguntas, mensagens não lidas e sessões rodando.">
 
 ### Usar só a barra de menus
 
 A **Faixa flutuante** vem ativada por padrão. Para deixar a tela livre, clique com o botão direito no ícone do SessionShelf perto do relógio e escolha **Exibição → Somente na barra de menus**. Passe o mouse sobre o ícone para espiar as sessões ou clique nele para manter a lista aberta. Clique em uma sessão para ir à conversa ou à aba do terminal.
 
-Uma **exclamação âmbar** mostra quantas sessões precisam de resposta, revisão ou atenção a uma falha, somando todos os grupos. Quando a fila está sem pendências, as **setas circulares verde-água** mostram quantas sessões estão processando. O **ícone de pilha sem número** indica que as sessões estão em pausa ou que a fila está vazia.
+Na barra de menus, as janelas empilhadas mostram os mesmos contadores para todos os grupos. Cada número conta sessões, mesmo que cheguem várias mensagens na mesma conversa. Contadores zerados desaparecem. Passar o mouse mantém as mensagens como não lidas. Abrir a sessão com sucesso pelo SessionShelf marca a mensagem atual como lida neste Mac. Uma nova mensagem volta a contar. Uma pergunta permanece no balão até o agente seguir adiante ou você fechar o cartão.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/menu-counters-dark.png">
+  <img src="docs/menu-counters-light.png" width="117" alt="Uma pergunta, uma sessão não lida e duas em execução na barra de menus.">
+</picture>
 
 Quando uma sessão passa a aguardar sua resposta, aparece um aviso breve abaixo do ícone. Um clique leva direto à sessão. Os avisos aparecem enquanto a barra de menus está visível. Você pode desativá-los no mesmo menu de opções. Para trazer a faixa de volta à posição salva, escolha **Exibição → Faixa flutuante**.
 
@@ -67,7 +72,7 @@ Se o macOS não confirmar a alteração, clique em **Abrir Itens de Início** no
 3. Clique em um cartão. Volte à faixa e escolha **Fechar**. Para trazê-lo de volta, use **⋯ → Mostrar fechadas** e clique em **Reabrir**. Uma nova resposta do agente também traz o cartão de volta.
 4. Se nada aparecer, confira o filtro **Todas** e o período em **⋯ → Atividade recente**. O padrão é de 24 horas. Também há opções de 8 horas, 3 dias e 7 dias.
 
-Na primeira abertura, respostas anteriores dentro do período selecionado também entram na fila. Abrir uma conversa mantém a pendência até você decidir o que fazer com ela.
+Na primeira abertura, as respostas disponíveis dentro do período selecionado entram na fila. O SessionShelf acompanha as leituras feitas pelo próprio app.
 
 ### Enviar feedback
 
@@ -85,7 +90,7 @@ Antes de compartilhar uma captura, ative o **Modo privado** pelo ícone do olho 
 | **Processando** | O agente continua trabalhando. |
 | **Em pausa** | A sessão está parada, sem resultado novo para revisar. |
 
-**Processando** e **Em pausa** ficam fora da contagem de pendências. Clique no contador verde para ver todas as sessões em processamento do grupo selecionado, inclusive as de outras páginas. O filtro sai quando você recolhe o painel ou quando a última execução termina.
+O filtro de um contador respeita o grupo selecionado e inclui as sessões de todas as páginas. Clique nas janelas empilhadas para voltar a todas as sessões.
 
 Clique na estrela de um cartão para favoritar a sessão. Os favoritos aparecem primeiro em qualquer ordenação e continuam mostrando o estado atual do agente. Clique na estrela novamente para remover a sessão dos favoritos.
 
@@ -154,7 +159,7 @@ O SessionShelf funciona sem conta adicional. A cada dois segundos, consulta os r
 
 - Para o **Codex**, lê os bancos locais em `~/.codex/` e, para históricos antigos, os últimos 512 KiB do arquivo de sessão.
 - Para o **Claude Code**, lê os registros em `~/Library/Application Support/Claude/claude-code-sessions` e `~/.claude/sessions`, além dos últimos 256 KiB das transcrições principais em `~/.claude/projects`.
-- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda IDs, grupos escolhidos manualmente, prioridades, etiquetas, marcações e um hash da revisão. As etiquetas ficam em texto simples no Mac. O arquivo não inclui conversas nem caminhos dos projetos.
+- O arquivo `~/Library/Application Support/SessionShelf/decisions.json` guarda IDs, grupos escolhidos manualmente, prioridades, etiquetas, marcações e hashes usados para identificar mensagens lidas e revisões fechadas. As etiquetas ficam em texto simples no Mac. O arquivo não inclui conversas nem caminhos dos projetos.
 - O app guarda as regras de grupo e os caminhos das pastas escolhidas no `UserDefaults` do macOS, junto com as preferências de idioma, ordenação, posição, monitor e privacidade. O macOS gerencia o início automático.
 
 Os formatos internos podem mudar. O app deduz o estado de cada sessão pelos dados disponíveis. Uma aprovação que só existe na memória do cliente pode passar despercebida. Uma pergunta em texto comum pode aparecer como **Revisar**. A fila cobre as sessões locais dos agentes e pode não incluir chats comuns do Claude ou ChatGPT, tarefas exclusivamente remotas ou configurações em diretórios personalizados.

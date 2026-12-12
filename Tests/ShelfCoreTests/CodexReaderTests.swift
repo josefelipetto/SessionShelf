@@ -70,6 +70,14 @@ func testCodexReader() throws {
         return Dictionary(uniqueKeysWithValues: all.map { ($0.externalID, $0) })
     }
     let first = try read()
+    var receipts = QueueState()
+    if let initial = first[cli], let diagnostic = first[failed] {
+        try check(receipts.rows([diagnostic]).first?.activity == nil, "Erro do próprio Codex não é mensagem não lida")
+        receipts.apply(.markRead, to: initial)
+        let rescan = try read()
+        try check(rescan[cli].map { receipts.rows([$0]).first?.activity == nil } == true,
+                  "Consulta repetida reconhece o mesmo item de resposta do Codex")
+    } else { throw CheckFailure(description: "Faltam fixtures de leitura do Codex") }
     try check(first.count == 5 && first[old] == nil, "Mostrar só conversas recentes e visíveis do Codex")
     try check(first[desktop]?.status == .waiting && first[desktop]?.message == "Qual opção?" &&
               first[desktop]?.title == "Demo" && first[desktop]?.terminal == nil, "Pergunta assíncrona do Codex")
@@ -148,7 +156,8 @@ func testCodexReader() throws {
         {"timestamp":"2023-11-14T22:23:00Z","type":"response_item","payload":{"type":"function_call_output","call_id":"req"}}
         {"timestamp":"2023-11-14T22:23:01Z","type":"event_msg","payload":{"type":"agent_message","phase":"final_answer","message":"Feito"}}
         """)
-    try check(resumed?.status == .running, "Cliente continua processando até task_complete")
+    try check(resumed?.status == .running && resumed.map { receipts.rows([$0]).first?.activity == .running } == true,
+              "Resposta a um pedido do Codex retira a sessão da contagem de perguntas")
     let finished = try appendAndRead("""
         {"timestamp":"2023-11-14T22:23:02Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"next"}}
         """)

@@ -16,15 +16,20 @@ Codex flags a bug in PR #482. You open the review, then switch to Claude Code to
 
 Click the **star** to keep that session at the front, even beyond the selected time range. When you’ve dealt with the bug, click **Close** to take the card off the shelf. The conversation stays open in your agent. Its next reply brings the card back with its star.
 
-A blue dot marks a session waiting for your reply (**Reply**). A spinning ring means the agent is working (**Running**). Both appear on the cards and their compact shortcuts. With **Reduce Motion** enabled in macOS, the ring stays still. Hover to preview the latest message, then click a card to jump back in.
+The compact shelf has three counters. An **amber question bubble** counts sessions waiting for your reply or approval. A **blue dot** counts sessions with an unread agent message. An **open teal ring** counts sessions that are running. Click a counter to see its sessions, or the stacked windows to see the queue.
 
-<img src="docs/compact-en.png" width="446" alt="Compact shelf showing pending and running counts, priority dots and session shortcuts.">
+<img src="docs/compact-en.png" width="211" alt="Compact shelf with separate question, unread message and running counters.">
 
 ### Keep SessionShelf in the menu bar
 
 The **Floating Shelf** is the default. To keep your desktop clear, right-click the SessionShelf icon near the clock and choose **Presentation → Menu Bar Only**. Hover over the icon for a quick look or click it to keep the list open. Click a session to jump to its chat or terminal tab.
 
-An **amber exclamation mark** counts sessions that need a reply, a review or a look at an error, across all groups. When the queue has no pending items, **teal circular arrows** show how many sessions are running. A **plain stack** means there are no pending or running sessions.
+The stacked windows in the menu bar show the same counters across all groups. Each number counts sessions, even if several messages arrived in one conversation. Zero counts disappear. Hovering over the list keeps messages unread. Opening a session successfully from SessionShelf marks its current message as read on this Mac. A later message counts again. A request that needs your reply stays in the question count until the agent moves on or you close the card.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/menu-counters-dark.png">
+  <img src="docs/menu-counters-light.png" width="117" alt="Menu bar showing one question, one unread session and two running agents.">
+</picture>
 
 When a session starts waiting for your reply, a brief alert under the icon lets you jump straight to it. Alerts appear while the menu bar is visible. You can turn them off in the same options menu. To bring the shelf back to its saved position, choose **Presentation → Floating Shelf**.
 
@@ -132,7 +137,7 @@ Shared Codex servers can make tab matching ambiguous. In iTerm2, adding `thread-
 
 SessionShelf reads local Codex and Claude Code records on your Mac. It opens SQLite databases in read-only mode, sends no telemetry and requires no extra account. Status is inferred from local events. A prompt that exists only in the agent’s UI may be missed, and a plain-text question may show up as **Review**. Remote-only tasks, custom configuration directories and general ChatGPT or Claude chats are outside the supported scope.
 
-Local decisions, session IDs, manual group overrides, priorities, tags and revision hashes live in `~/Library/Application Support/SessionShelf/decisions.json`. Tags are plain text. The file contains no message bodies or project paths. SessionShelf stores folder rules, including the paths you select, alongside display and language preferences in macOS `UserDefaults` on your Mac. The Open at Login setting is managed by macOS.
+Local decisions, session IDs, manual group overrides, priorities, tags and hashes used to track read messages and closed revisions live in `~/Library/Application Support/SessionShelf/decisions.json`. Tags are plain text. The file contains no message bodies or project paths. SessionShelf stores folder rules, including the paths you select, alongside display and language preferences in macOS `UserDefaults` on your Mac. The Open at Login setting is managed by macOS.
 
 ## Update, troubleshoot or remove
 

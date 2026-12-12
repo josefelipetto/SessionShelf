@@ -22,7 +22,6 @@ ctx.translateBy(x: 0, y: CGFloat(height))
 ctx.scaleBy(x: scale, y: -scale)
 NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
 let card = CGRect(x: 42, y: 76, width: 748, height: 278)
-let compact = CGRect(x: 193, y: 76, width: 446, height: 36)
 let ink = 0x182339
 
 func cg(_ hex: Int, _ alpha: CGFloat = 1) -> CGColor {
@@ -196,14 +195,14 @@ struct Caption {
     }
 }
 let captions = [
-    Caption(0, ("Claude and Codex on one shelf", "A blue dot means a reply is needed. A spinning ring means work is underway."),
-               ("Claude e Codex na mesma fila", "O ponto azul pede sua resposta. O anel gira enquanto o agente trabalha.")),
+    Caption(0, ("Claude and Codex on one shelf", "Questions, unread messages and running agents each have their own counter."),
+               ("Claude e Codex na mesma fila", "Perguntas, mensagens não lidas e sessões rodando têm contadores separados.")),
     Caption(2.75, ("Star the review to bring it to the front", "The star stays with the session as the agent works."),
                   ("A estrela traz a revisão para o início", "A sessão continua favorita enquanto o agente trabalha.")),
     Caption(5.65, ("Right-click the card", "Change its priority or edit its tags here."),
                   ("Clique com o botão direito no cartão", "Aqui você muda a prioridade ou edita as etiquetas.")),
-    Caption(9.95, ("Open the review in its terminal", "The card stays on the shelf while you work."),
-                  ("Abra a revisão no terminal", "O cartão continua na fila enquanto você trabalha.")),
+    Caption(9.95, ("Open the review in its terminal", "Opening the session clears its unread dot."),
+                  ("Abra a revisão no terminal", "Abrir a sessão limpa o indicador de mensagem não lida.")),
     Caption(13.05, ("Done with this reply? Click Close.", "The card leaves the shelf. The conversation stays open."),
                    ("Terminou a revisão? Clique em Fechar.", "O cartão sai da fila. A conversa continua aberta.")),
     Caption(16.55, ("A new reply brings the card back", "The pull request is still a favorite."),
@@ -248,7 +247,8 @@ func frame(_ t: CGFloat) throws {
     case ..<6.1: name = "favorite"
     case ..<7.58: name = "menu"
     case ..<8.9: name = "priority"
-    case ..<14.75: name = "organized"
+    case ..<10.65: name = "organized"
+    case ..<14.75: name = "read"
     case ..<16.75: name = "closed"
     default: name = "backlog"
     }
@@ -263,6 +263,8 @@ func frame(_ t: CGFloat) throws {
     }
     if terminalOpacity > 0 {
         let compactFrame = try shot("compact", time: t)
+        let compactWidth = 36 * CGFloat(compactFrame.width) / CGFloat(compactFrame.height)
+        let compact = CGRect(x: full.midX - compactWidth / 2, y: card.minY, width: compactWidth, height: 36)
         saved {
             ctx.setAlpha(terminalOpacity)
             draw(withTerminal, at: full)

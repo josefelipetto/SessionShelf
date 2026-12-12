@@ -8,20 +8,6 @@ enum PresentationMode: String, CaseIterable {
     case floating, menuBarOnly
 }
 
-enum ActivityBadge: Equatable {
-    case attention(Int), running(Int), quiet
-
-    init(rows: [Row]) {
-        let pending = rows.lazy.filter { $0.stage.pending }.count
-        if pending > 0 {
-            self = .attention(pending)
-            return
-        }
-        let running = rows.lazy.filter { $0.stage == .running }.count
-        self = running > 0 ? .running(running) : .quiet
-    }
-}
-
 enum TerminalFocusResult {
     case opened, noMatch, automationDenied, failed
 
@@ -84,9 +70,9 @@ final class Store: ObservableObject {
     @Published private(set) var rows: [Row] = []
     @Published private(set) var menuRows: [Row] = []
     @Published private(set) var menuResumeID: String?
-    @Published private(set) var globalPending: [Row] = []
-    @Published private(set) var processingCount = 0
-    @Published private(set) var processingOnly = false
+    @Published private(set) var menuCounts = ActivityCounts()
+    @Published private(set) var shelfCounts = ActivityCounts()
+    @Published private(set) var activityFilter: ActivityKind?
     @Published private(set) var sort: ShelfSort = .priority
     @Published var selectedID: String?
     @Published var expanded = false
@@ -95,7 +81,7 @@ final class Store: ObservableObject {
     @Published var loading = true
     @Published var notice: String?
     @Published var errors: [Provider] = []
-    @Published var area: Area? { didSet { processingOnly = false; selectFirst() } }
+    @Published var area: Area? { didSet { activityFilter = nil; selectFirst() } }
     @Published private(set) var hasOther = false
     private(set) var folderRules = FolderRules()
     @Published var showResolved = false { didSet { selectFirst() } }
@@ -158,9 +144,6 @@ final class Store: ObservableObject {
     var notifyWaiting: (Row) -> Void = { _ in }
 
     var selection: Row? { rows.first { $0.id == selectedID } ?? rows.first }
-    var menuBadge: ActivityBadge { ActivityBadge(rows: menuRows) }
-    var shelfBadge: ActivityBadge { ActivityBadge(rows: rows) }
-    var pending: Int { rows.filter { $0.stage.pending }.count }
     var pageSize: Int {
         get { preferredPageSize }
         set {
@@ -315,28 +298,28 @@ final class Store: ObservableObject {
 
     @discardableResult
     private func rebuild() -> [Row] {
-        let oldSize = expandedSize
+        let oldSize = expanded ? expandedSize : ShelfView.compactSize(for: self)
         let all = state.rows(items, showResolved: true, rules: folderRules)
         let ungrouped = all.contains { $0.group == .other }
         if hasOther != ungrouped { hasOther = ungrouped }
-        let allPending = all.filter { $0.stage.pending }
-        if globalPending != allPending { globalPending = allPending }
         let ordered = sort == .priority ? all : state.rows(items, showResolved: true, sort: sort, rules: folderRules)
         let eligible = showResolved ? ordered : ordered.filter { $0.stage != .resolved }
         if menuRows != eligible { menuRows = eligible }
+        let counts = ActivityCounts(rows: eligible)
+        if menuCounts != counts { menuCounts = counts }
         if let menuResumeID, !eligible.contains(where: { $0.id == menuResumeID }) { self.menuResumeID = nil }
         let scoped = area.map { group in eligible.filter { $0.group == group } } ?? eligible
-        let running = scoped.filter { $0.stage == .running }
-        if processingCount != running.count { processingCount = running.count }
-        if processingOnly && running.isEmpty { processingOnly = false }
-        let visible = processingOnly ? running : scoped
+        let scopedCounts = area == nil ? counts : ActivityCounts(rows: scoped)
+        if shelfCounts != scopedCounts { shelfCounts = scopedCounts }
+        if let activityFilter, scopedCounts[activityFilter] == 0 { self.activityFilter = nil }
+        let visible = activityFilter.map { kind in scoped.filter { $0.activity == kind } } ?? scoped
         if rows != visible { rows = visible }
         if !visible.contains(where: { $0.id == selectedID }) || !expanded {
             selectedID = visible.first?.id
             showResume = false
         }
         updateBadge()
-        if expanded && expandedSize != oldSize { layoutChanged() }
+        if (expanded ? expandedSize : ShelfView.compactSize(for: self)) != oldSize { layoutChanged() }
         return all
     }
 
@@ -346,9 +329,9 @@ final class Store: ObservableObject {
         rebuild()
     }
 
-    func toggleProcessing() {
-        guard processingCount > 0 else { return }
-        processingOnly.toggle()
+    func toggleActivityFilter(_ kind: ActivityKind) {
+        guard shelfCounts[kind] > 0 else { return }
+        activityFilter = activityFilter == kind ? nil : kind
         selectFirst()
     }
 
@@ -407,6 +390,7 @@ final class Store: ObservableObject {
     func apply(_ action: QueueState.Action, to row: Row) {
         var next = state
         next.apply(action, to: row.session)
+        if case .markRead = action, next == state { return }
         guard save(next) else { return }
         if case .priority = action { selectedID = row.id }
         rebuild()
@@ -431,7 +415,10 @@ final class Store: ObservableObject {
         guard expanded != enabled else { return }
         expanded = enabled
         if !enabled {
-            if processingOnly { toggleProcessing() }
+            if activityFilter != nil {
+                activityFilter = nil
+                selectFirst()
+            }
             showResume = false
             selectedID = rows.first?.id
         }
@@ -461,7 +448,6 @@ final class Store: ObservableObject {
         menuResumeID = nil
         fallbackResumeCommand = nil
         let item = row.session
-        guard !demo else { completion?(true); return }
         let candidate = item.terminalFocusCandidate
         let finish: (String?) -> Void = { [weak self] error in
             guard let self, self.openRequest == token else { return }
@@ -477,11 +463,18 @@ final class Store: ObservableObject {
                     self.setExpanded(true)
                 }
                 self.flash(error)
-            } else if useShelf, !self.pinned {
-                self.setExpanded(false)
+            } else {
+                // The clicked snapshot is the one the user opened. A later poll
+                // can already contain another message when macOS calls back.
+                if item.hasAssistantMessage, let latest = self.menuRows.first(where: { $0.id == item.id }),
+                   latest.session.revision == item.revision, latest.session.message == item.message {
+                    self.apply(.markRead, to: row)
+                }
+                if useShelf, !self.pinned { self.setExpanded(false) }
             }
             completion?(error == nil)
         }
+        guard !demo else { finish(nil); return }
         if let candidate {
             DispatchQueue.global(qos: .userInitiated).async {
                 let script = TerminalLocator.focusScript(for: candidate)

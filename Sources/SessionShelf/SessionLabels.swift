@@ -1,28 +1,40 @@
 import SwiftUI
 import ShelfCore
 
-extension ActivityBadge {
+enum SessionShelfSymbol {
+    static let stack = "rectangle.on.rectangle"
+}
+
+extension ActivityKind {
     var symbol: String {
         switch self {
-        case .attention: return "exclamationmark.circle.fill"
-        case .running: return "arrow.triangle.2.circlepath"
-        case .quiet: return "rectangle.stack"
+        case .reply: return "questionmark.bubble"
+        case .unread: return "circle.fill"
+        case .running: return "circle.dashed"
         }
     }
 
-    var accessibilityLabel: String {
+    var label: String {
         switch self {
-        case .attention(let count): return L(count == 1 ? "%d pendente" : "%d pendentes", count)
-        case .running(let count): return L("%d processando", count)
-        case .quiet: return L("Em dia")
+        case .reply: return L("Aguardando sua resposta")
+        case .unread: return L("Mensagem não lida")
+        case .running: return L("Processando")
+        }
+    }
+
+    func countLabel(_ count: Int) -> String {
+        switch self {
+        case .reply: return L(count == 1 ? "%d sessão aguarda sua resposta" : "%d sessões aguardam sua resposta", count)
+        case .unread: return L(count == 1 ? "%d sessão com mensagem não lida" : "%d sessões com mensagem não lida", count)
+        case .running: return L(count == 1 ? "%d sessão em execução" : "%d sessões em execução", count)
         }
     }
 
     var tint: NSColor {
         switch self {
-        case .attention: return Self.amber
+        case .reply: return Self.amber
+        case .unread: return Self.blue
         case .running: return Self.teal
-        case .quiet: return .secondaryLabelColor
         }
     }
 
@@ -33,11 +45,27 @@ extension ActivityBadge {
         return NSColor(srgbRed: 0.52, green: 0.28, blue: 0, alpha: 1)
     }
 
+    private static let blue = NSColor(name: nil) { appearance in
+        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+            return NSColor(srgbRed: 0.55, green: 0.73, blue: 1, alpha: 1)
+        }
+        return NSColor(srgbRed: 0.07, green: 0.32, blue: 0.68, alpha: 1)
+    }
+
     private static let teal = NSColor(name: nil) { appearance in
         if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
             return NSColor(srgbRed: 0.37, green: 0.86, blue: 0.82, alpha: 1)
         }
         return NSColor(srgbRed: 0, green: 0.39, blue: 0.37, alpha: 1)
+    }
+}
+
+extension Row {
+    var activityLabel: String {
+        if stage == .failed, activity == .unread { return stage.label + " · " + ActivityKind.unread.label }
+        if let activity { return activity.label }
+        if stage == .review && session.hasAssistantMessage { return L("Mensagem lida") }
+        return stage.label
     }
 }
 
@@ -61,23 +89,41 @@ extension Priority {
     }
 }
 
-struct SessionStateMark: View {
-    let stage: Stage
+/// The aggregate uses static marks so the menu bar and shelf read alike at a glance.
+struct ActivityMark: View {
+    let kind: ActivityKind
 
     var body: some View {
         SwiftUI.Group {
-            switch stage {
-            case .waiting:
-                Circle().fill(stage.color.opacity(0.24))
-                    .frame(width: 13, height: 13)
-                    .overlay(Circle().fill(stage.color).frame(width: 7, height: 7))
+            switch kind {
+            case .reply: Image(systemName: kind.symbol).font(.system(size: 13, weight: .semibold))
+            case .unread: Circle().frame(width: 8, height: 8)
             case .running:
-                ProcessingMark()
-            default:
-                Image(systemName: stage.symbol)
+                Circle().trim(from: 0.09, to: 0.91)
+                    .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .frame(width: 12, height: 12)
             }
         }
-        .foregroundStyle(stage.color)
+        .frame(width: 15, height: 15)
+        .foregroundStyle(Color(nsColor: kind.tint))
+        .accessibilityHidden(true)
+    }
+}
+
+struct SessionStateMark: View {
+    let stage: Stage
+    var activity: ActivityKind? = nil
+
+    var body: some View {
+        SwiftUI.Group {
+            if activity == .running {
+                ProcessingMark()
+            } else if let activity {
+                ActivityMark(kind: activity)
+            } else {
+                Image(systemName: stage.symbol).foregroundStyle(stage.color)
+            }
+        }
         .fixedSize()
         .accessibilityHidden(true)
     }

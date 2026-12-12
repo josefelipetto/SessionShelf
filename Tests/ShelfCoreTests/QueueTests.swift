@@ -30,6 +30,7 @@ func testShelf() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let file = folder.appendingPathComponent("state.json")
+    try testActivityCounts(file: file)
     try testManualOrder(file: file)
     try q.save(file)
     let bytes = try String(contentsOf: file, encoding: .utf8)
@@ -47,7 +48,7 @@ func testShelf() throws {
     let legacy = try JSONDecoder().decode(QueueState.self, from: Data(oldJSON.utf8))
     let old = sample(id: "old")
     let oldRow = legacy.rows([old]).first
-    try check(oldRow?.isFavorite == true && oldRow?.stage == .review && oldRow?.group == .work && oldRow?.priority == .normal &&
+    try check(oldRow?.isFavorite == true && oldRow?.stage == .review && oldRow?.activity == .unread && oldRow?.group == .work && oldRow?.priority == .normal &&
               oldRow?.tags.isEmpty == true && legacy.records[old.id]?.resolution == "previous", "Migrar fila anterior")
     // Closing a turn is local and applies to its exact status and revision.
     let running = sample(.running, "work-in-progress")
@@ -141,6 +142,45 @@ func testShelf() throws {
     try check(TerminalLocator.locate(cli2, processes: proc, files: shared) == nil, "Não adivinhar em servidor compartilhado")
     try check(TerminalLocator.locate(cli2, processes: proc, files: "") == nil, "Processo encerrado")
     try check(sample(id: "xx; rm", terminal: TerminalInfo(pid: nil)).resumeCommand == nil, "ID inválido no shell")
+}
+
+private func testActivityCounts(file: URL) throws {
+    func sample(_ id: String, _ status: SessionStatus, revision: String = "private token",
+                message: String = "Private message", date: TimeInterval = 50,
+                authored: Bool? = nil) -> Session {
+        Session(provider: .codex, externalID: id, title: "Secret title", directory: "/Work", message: message,
+                status: status, updatedAt: Date(timeIntervalSince1970: date), revision: revision, hasAssistantMessage: authored)
+    }
+    var state = QueueState()
+    let waiting = sample("one", .waiting, authored: true)
+    let reply = sample("two", .review)
+    let running = sample("three", .running)
+    let failure = sample("four", .failed)
+    let errorMessage = sample("five", .failed, authored: true)
+    let empty = sample("six", .review, message: "  ")
+    let mixed = [waiting, reply, running, failure, errorMessage, empty]
+    try check(ActivityCounts(rows: state.rows(mixed)) == ActivityCounts(reply: 1, unread: 2, running: 1),
+              "Perguntas têm uma categoria, erro de sistema sem mensagem não é correspondência não lida")
+    state.apply(.markRead, to: waiting)
+    state.apply(.markRead, to: reply)
+    state.apply(.setFavorite(true), to: reply)
+    state.apply(.resolve, to: running)
+    try check(ActivityCounts(rows: state.rows(mixed, showResolved: true)) == ActivityCounts(reply: 1, unread: 1),
+              "Pergunta persiste após leitura e fechadas ficam fora das contagens")
+    try state.save(file)
+    let json = try String(contentsOf: file, encoding: .utf8)
+    try check(!json.contains("private token") && !json.contains("Private message") && !json.contains("/Work"),
+              "A leitura só armazena uma impressão da mensagem")
+    var loaded = try QueueState.load(file)
+    let restored = loaded.rows([sample("two", .review, date: 99)]).first
+    try check(restored?.activity == nil && restored?.isFavorite == true,
+              "Uma mensagem lida permanece lida após reinício e alteração apenas de data")
+    loaded.apply(.resolve, to: reply)
+    loaded.apply(.reopen, to: reply)
+    try check(loaded.rows([reply]).first?.activity == nil && loaded.rows([sample("two", .review, revision: "new turn")]).first?.activity == .unread,
+              "Reabrir não apaga a leitura e uma nova mensagem de texto idêntico volta a contar")
+    try check(loaded.rows([sample("one", .running, revision: "answered")]).first?.activity == .running,
+              "Responder retira a sessão das perguntas")
 }
 
 private func testManualOrder(file: URL) throws {
