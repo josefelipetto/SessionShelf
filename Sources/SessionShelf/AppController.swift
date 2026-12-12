@@ -5,25 +5,41 @@ import ShelfCore
 
 @MainActor
 final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let store = Store()
-    private var item: NSStatusItem!
-    private var panel: ShelfPanel!
+    private let store: Store
+    private let panelDefaults: UserDefaults
+    private(set) var item: NSStatusItem!
+    private(set) var panel: ShelfPanel!
+    private(set) var statusPopover: StatusShelfPopover?
     private var hoverJob: DispatchWorkItem?
     private var handlingMenu = false
     private var menuDepth = 0
     private var overCompactGrip = false
 
+    init(store: Store, panelDefaults: UserDefaults = .standard) {
+        self.store = store
+        self.panelDefaults = panelDefaults
+        super.init()
+    }
+
+    override convenience init() { self.init(store: Store()) }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "rectangle.stack.fill", accessibilityDescription: L("SessionShelf"))
         item.button?.imagePosition = .imageLeading
         item.button?.target = self
         item.button?.action = #selector(statusClick)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        store.languageChanged = { [weak self] in self?.updateStatusText() }
-        updateStatusText()
-        panel = ShelfPanel()
+        if let button = item.button {
+            statusPopover = StatusShelfPopover(store: store, anchor: button, canPresent: { [weak self] in
+                guard let self else { return false }
+                return !self.handlingMenu && self.menuDepth == 0 && NSApp.modalWindow == nil
+            }, showOptions: { [weak self] in self?.showOptions(fromShelf: false) })
+        }
+        store.presentationChanged = { [weak self] in self?.updatePresentation() }
+        store.notifyWaiting = { [weak self] row in self?.statusPopover?.showAttention(row) }
+        store.languageChanged = { [weak self] in self?.updateStatusButton() }
+        panel = ShelfPanel(defaults: panelDefaults)
         panel.title = L("SessionShelf")
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -40,7 +56,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         let shelf = ShelfView(store: store, compactGripHover: { [weak self] entered in
-            guard let self else { return }
+            guard let self, self.store.presentationMode == .floating else { return }
             self.overCompactGrip = entered
             if entered { self.hoverJob?.cancel() }
             else if self.inside() { self.hover(true) }
@@ -65,13 +81,44 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(wake),
                                                           name: NSWorkspace.didWakeNotification, object: nil)
         placePanel()
+        badge()
         store.start()
     }
 
-    private func updateStatusText() {
-        let help = L("SessionShelf · Clique para fixar ou recolher. Botão direito para opções.")
-        item.button?.toolTip = help
-        item.button?.setAccessibilityHelp(help)
+    private func updateStatusButton() {
+        guard let button = item.button else { return }
+        let state = store.menuBadge
+        let symbol = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
+        switch state {
+        case .attention(let count), .running(let count):
+            let number = count.formatted(.number.locale(Locale(identifier: store.localeID)))
+            // The menu bar renders template symbols monochrome, even on a tinted button.
+            let colored = symbol?.withSymbolConfiguration(.init(paletteColors: [state.tint]))
+            colored?.isTemplate = false
+            button.image = colored ?? symbol
+            button.attributedTitle = NSAttributedString(string: " " + number, attributes: [.foregroundColor: state.tint])
+        case .quiet:
+            button.image = symbol
+            button.title = ""
+        }
+        let label = L("SessionShelf") + " · " + state.accessibilityLabel
+        let help = store.presentationMode == .menuBarOnly
+            ? L("Passe o mouse ou clique para ver as sessões. Botão direito para opções.")
+            : L("Clique para fixar ou recolher. Botão direito para opções.")
+        button.toolTip = label + "\n" + help
+        button.setAccessibilityLabel(label)
+        button.setAccessibilityHelp(help)
+    }
+
+    private func updatePresentation() {
+        hoverJob?.cancel()
+        overCompactGrip = false
+        let dismissAlert = !store.menuBarAlertsEnabled && statusPopover?.attentionID != nil
+        if store.presentationMode == .floating || dismissAlert {
+            statusPopover?.close()
+        }
+        updateStatusButton()
+        placePanel()
     }
 
     @objc private func systemLocaleChanged() {
@@ -86,6 +133,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if store.presentationMode == .menuBarOnly {
+            statusPopover?.showList()
+            return true
+        }
         store.hidden = false
         store.pinned = true
         store.setExpanded(true)
@@ -94,11 +145,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func badge() {
-        let n = store.globalPending.count
-        item.button?.title = n > 0 ? " \(n)" : ""
-        item.button?.contentTintColor = store.globalPending.first.map {
-            NSColor($0.priority == .urgent ? Priority.urgent.tint : $0.stage.color)
-        }
+        statusPopover?.update()
+        updateStatusButton()
     }
 
     private func editTags(_ row: Row) {
@@ -122,22 +170,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func placePanel() {
-        guard let panel, !panel.isDragging else { return }
-        if store.hidden { panel.orderOut(nil); return }
+        guard let panel else { return }
+        guard store.presentationMode == .floating, !store.hidden else {
+            if panel.isVisible { panel.orderOut(nil) }
+            return
+        }
+        guard !panel.isDragging else { return }
         if store.expanded { overCompactGrip = false }
         if let screen = panel.placementScreen { store.updateVisibleSize(screen.visibleFrame.size) }
         panel.place(size: store.expanded ? store.expandedSize : ShelfView.small)
         panel.orderFrontRegardless()
     }
 
-    private func inside() -> Bool { panel.frame.contains(NSEvent.mouseLocation) }
+    private func inside() -> Bool { panel.isVisible && panel.frame.contains(NSEvent.mouseLocation) }
 
     private func hover(_ inside: Bool) {
         hoverJob?.cancel()
         if !inside { overCompactGrip = false }
-        guard !panel.isDragging, !overCompactGrip, !store.pinned, !store.hidden, !handlingMenu, menuDepth == 0 else { return }
+        guard store.presentationMode == .floating, !panel.isDragging, !overCompactGrip, !store.pinned, !store.hidden, !handlingMenu, menuDepth == 0 else { return }
         let job = DispatchWorkItem { [weak self] in
-            guard let self, !self.panel.isDragging, !self.overCompactGrip,
+            guard let self, self.store.presentationMode == .floating, !self.panel.isDragging, !self.overCompactGrip,
                   !self.store.pinned, !self.store.hidden, !self.handlingMenu, self.menuDepth == 0,
                   self.inside() == inside else { return }
             self.store.setExpanded(inside)
@@ -149,6 +201,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func statusClick() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             showOptions(fromShelf: false)
+        } else if store.presentationMode == .menuBarOnly {
+            statusPopover?.toggle()
         } else {
             hoverJob?.cancel()
             if store.hidden { store.toggleHidden() }
@@ -157,7 +211,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func showOptions(fromShelf: Bool) {
+    func makeOptionsMenu() -> NSMenu {
         let menu = NSMenu()
         func option(_ title: String, _ command: String, check: Bool = false, tag: Int = 0) {
             let item = NSMenuItem(title: title, action: #selector(choose(_:)), keyEquivalent: "")
@@ -168,24 +222,41 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
         }
         menu.addItem(.sectionHeader(title: L("SessionShelf")))
-        option(store.hidden ? L("Mostrar faixa") : L("Ocultar faixa"), "hidden")
-        option(L("Manter painel aberto"), "pin", check: store.pinned)
-        option(L("Voltar ao topo central"), "resetPosition")
+        let presentation = NSMenu(title: L("Exibição"))
+        let displayItem = NSMenuItem(title: presentation.title, action: nil, keyEquivalent: "")
+        displayItem.submenu = presentation
+        menu.addItem(displayItem)
+        for mode in [PresentationMode.floating, .menuBarOnly] {
+            let title = mode == .floating ? L("Faixa flutuante") : L("Somente na barra de menus")
+            let choice = presentation.addItem(withTitle: title, action: #selector(choosePresentation(_:)), keyEquivalent: "")
+            choice.target = self
+            choice.representedObject = mode
+            choice.state = store.presentationMode == mode ? .on : .off
+        }
+        if store.presentationMode == .floating {
+            option(store.hidden ? L("Mostrar faixa") : L("Ocultar faixa"), "hidden")
+            option(L("Manter painel aberto"), "pin", check: store.pinned)
+            option(L("Voltar ao topo central"), "resetPosition")
+        } else {
+            option(L("Avisar quando uma sessão precisar de resposta"), "menuBarAlerts", check: store.menuBarAlertsEnabled)
+        }
         option(L("Modo privado"), "privacy", check: store.privacy)
         option(L("Mostrar fechadas"), "resolved", check: store.showResolved)
         option(L("Grupos por pasta…"), "folderRules")
-        let pageTitle = L("Sessões por página")
-        let pageItem = NSMenuItem(title: pageTitle, action: nil, keyEquivalent: "")
-        let sizes = NSMenu(title: pageTitle)
-        for value in Store.pageSizes {
-            let item = sizes.addItem(withTitle: String(value), action: #selector(choose(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = "pageSize"
-            item.tag = value
-            item.state = value == store.pageSize ? .on : .off
+        if store.presentationMode == .floating {
+            let pageTitle = L("Sessões por página")
+            let pageItem = NSMenuItem(title: pageTitle, action: nil, keyEquivalent: "")
+            let sizes = NSMenu(title: pageTitle)
+            for value in Store.pageSizes {
+                let item = sizes.addItem(withTitle: String(value), action: #selector(choose(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = "pageSize"
+                item.tag = value
+                item.state = value == store.pageSize ? .on : .off
+            }
+            pageItem.submenu = sizes
+            menu.addItem(pageItem)
         }
-        pageItem.submenu = sizes
-        menu.addItem(pageItem)
         menu.addItem(languageMenuItem())
         let login = SMAppService.mainApp.status
         let loginTitle = login == .requiresApproval ? L("Abrir ao iniciar sessão (requer aprovação)…") : L("Abrir ao iniciar sessão")
@@ -196,7 +267,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (hours, title) in [(8, "Últimas 8 horas"), (24, "Últimas 24 horas"), (72, "Últimos 3 dias"), (168, "Últimos 7 dias")] {
             option(L(title), "hours", check: store.hours == hours, tag: hours)
         }
-        if NSScreen.screens.count > 1 || panel.screenID != 0 {
+        if store.presentationMode == .floating && (NSScreen.screens.count > 1 || panel.screenID != 0) {
             menu.addItem(.separator())
             menu.addItem(.sectionHeader(title: L("Tela")))
             option(L("Principal"), "display", check: panel.screenID == 0)
@@ -207,7 +278,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         option(L("Sair do SessionShelf"), "quit")
+        return menu
+    }
+
+    private func showOptions(fromShelf: Bool) {
+        let menu = makeOptionsMenu()
         handlingMenu = true
+        statusPopover?.close()
         hoverJob?.cancel()
         if fromShelf {
             menu.popUp(positioning: nil, at: NSPoint(x: panel.frame.maxX - 190, y: panel.frame.maxY - 32), in: nil)
@@ -232,6 +309,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         item.submenu = languages
         return item
+    }
+
+    @objc private func choosePresentation(_ item: NSMenuItem) {
+        guard let mode = item.representedObject as? PresentationMode, mode != store.presentationMode else { return }
+        if mode == .floating {
+            store.hidden = false
+            store.setExpanded(store.pinned)
+        }
+        store.presentationMode = mode
     }
 
     @objc private func chooseLanguage(_ item: NSMenuItem) {
@@ -271,6 +357,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "login":
             let enable = item.state != .on
             DispatchQueue.main.async { [weak self] in self?.setOpenAtLogin(enable) }
+        case "menuBarAlerts": store.menuBarAlertsEnabled.toggle()
         case "refresh": store.refresh()
         case "hours": store.hours = item.tag
         case "display": panel.screenID = UInt32(item.tag); placePanel()

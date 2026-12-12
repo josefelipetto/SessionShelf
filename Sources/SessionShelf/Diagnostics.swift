@@ -52,6 +52,8 @@ func renderDemo(to folder: URL) throws {
     try checkPanelDrag()
     try checkPageSizePreference()
     try checkManualSorting()
+    try checkMenuPresentation()
+    checkActivityBadges()
     checkFolderFilters()
     let store = Store(demo: true)
     func render<Content: View>(_ name: String, size: NSSize, view: Content,
@@ -74,10 +76,16 @@ func renderDemo(to folder: URL) throws {
     func snapshot(_ name: String) throws {
         try render(name, size: store.expanded ? store.expandedSize : ShelfView.small, view: ShelfView(store: store))
     }
+    func menuSnapshot(_ name: String) throws {
+        let menu = MenuSessionsView(store: store, openSession: { _ in }, showOptions: {}, showAll: {})
+        try render(name, size: MenuSessionsView.size(for: store, attentionID: nil),
+                   view: menu.background(Color(nsColor: .windowBackgroundColor)), appearance: .darkAqua)
+    }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let first = store.rows[0]
     store.apply(.setFavorite(true), to: first)
     try snapshot("expanded")
+    try menuSnapshot("menu-bar-pt")
     store.setExpanded(false)
     try snapshot("compact")
     store.apply(.setFavorite(false), to: first)
@@ -204,6 +212,7 @@ func renderDemo(to folder: URL) throws {
     store.apply(.setFavorite(true), to: store.rows[0])
     store.select(store.rows[0])
     try snapshot("expanded-en")
+    try menuSnapshot("menu-bar-en")
     store.setExpanded(false)
     try snapshot("compact-en")
     store.setExpanded(true)
@@ -241,6 +250,101 @@ private func checkPageSizePreference() throws {
     store.pageSize = 12
     precondition(Store(defaults: defaults, stateURL: stateURL).pageSize == 12)
     print("OK · Sessões por página e restauração da preferência")
+}
+
+@MainActor
+private func checkMenuPresentation() throws {
+    let suite = "SessionShelf.menuPresentation." + UUID().uuidString
+    guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileReadUnknown) }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+    let stateURL = folder.appendingPathComponent("decisions.json")
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+    }
+    let store = Store(defaults: defaults, stateURL: stateURL)
+    precondition(store.presentationMode == .floating)
+    store.presentationMode = .menuBarOnly
+    store.menuBarAlertsEnabled = false
+    let restored = Store(defaults: defaults, stateURL: stateURL)
+    precondition(restored.presentationMode == .menuBarOnly && !restored.menuBarAlertsEnabled)
+    store.menuBarAlertsEnabled = true
+
+    let baseline = Date(timeIntervalSince1970: 1_800_000_000)
+    func sample(_ title: String, _ status: SessionStatus, at tick: Int, personal: Bool = false) -> Session {
+        Session(provider: .codex, externalID: title, title: title,
+                directory: personal ? "/Personal/Notes" : "/Work/Example", message: "Example",
+                status: status, updatedAt: baseline.addingTimeInterval(Double(tick)), revision: String(tick))
+    }
+    var alerted: [String] = []
+    store.notifyWaiting = { alerted.append($0.id) }
+    let work = sample("Review", .waiting, at: 0)
+    func scan(_ personal: Session, at tick: Int, errors: [Provider] = []) {
+        store.receive(Scan(sessions: [work, personal], errors: errors), at: baseline.addingTimeInterval(Double(tick)))
+    }
+    scan(sample("Notes", .running, at: 0, personal: true), at: 0)
+    store.area = .work
+    precondition(store.rows.count == 1 && store.menuRows.count == 2 && alerted.isEmpty)
+    let waiting = sample("Notes", .waiting, at: 2, personal: true)
+    scan(waiting, at: 2)
+    scan(waiting, at: 4)
+    scan(sample("Notes", .waiting, at: 6, personal: true), at: 6)
+    precondition(alerted == [waiting.id] && store.globalPending.count == 2)
+    guard let row = store.menuRows.first(where: { $0.id == waiting.id }) else { throw CocoaError(.coderInvalidValue) }
+    store.apply(.setFavorite(true), to: row)
+    store.apply(.tags(["QA"]), to: row)
+    store.apply(.resolve, to: row)
+    precondition(!store.menuRows.contains { $0.id == row.id })
+    store.showResolved = true
+    guard let closed = store.menuRows.first(where: { $0.id == row.id }) else { throw CocoaError(.coderInvalidValue) }
+    store.apply(.reopen, to: closed)
+    store.showResolved = false
+    store.menuBarAlertsEnabled = false
+    scan(sample("Notes", .running, at: 8, personal: true), at: 8)
+    scan(sample("Notes", .waiting, at: 10, personal: true), at: 10)
+    store.menuBarAlertsEnabled = true
+    store.presentationMode = .floating
+    scan(sample("Notes", .running, at: 12, personal: true), at: 12)
+    scan(sample("Notes", .waiting, at: 14, personal: true), at: 14)
+    store.presentationMode = .menuBarOnly
+    scan(sample("Notes", .running, at: 16, personal: true), at: 16, errors: [.codex])
+    scan(sample("Notes", .waiting, at: 18, personal: true), at: 18)
+    precondition(alerted == [waiting.id])
+    let alreadyWaiting = sample("Older", .waiting, at: -3600)
+    let newlyWaiting = sample("New", .waiting, at: 21)
+    let recovered = sample("Notes", .waiting, at: 18, personal: true)
+    store.receive(Scan(sessions: [work, recovered, alreadyWaiting]), at: baseline.addingTimeInterval(20))
+    precondition(alerted == [waiting.id])
+    let withNew = Scan(sessions: [work, recovered, alreadyWaiting, newlyWaiting])
+    store.receive(withNew, at: baseline.addingTimeInterval(22))
+    store.receive(withNew, at: baseline.addingTimeInterval(24))
+    precondition(alerted == [waiting.id, newlyWaiting.id])
+    print("OK · Modos de exibição, lista global, preferências e alertas de novas respostas")
+}
+
+@MainActor
+private func checkActivityBadges() {
+    let store = Store(demo: true)
+    let sessions = englishExamples().map(\.session)
+    let failed = Session(provider: .codex, externalID: "error", title: "Failed example", directory: "/Work/Example",
+                         message: "", status: .failed, updatedAt: .now, revision: "example")
+    store.loadPreview(sessions + [failed])
+    store.area = .personal
+    precondition(store.menuBadge == .attention(3) && store.shelfBadge == .running(1))
+    store.privacy = true
+    store.apply(.setFavorite(true), to: store.rows[0])
+    precondition(store.menuRows[0].stage == .running && store.menuBadge == .attention(3))
+    store.area = nil
+    store.toggleProcessing()
+    precondition(store.shelfBadge == .running(2) && store.menuBadge == .attention(3))
+    store.showResolved = true
+    for row in store.menuRows where row.stage.pending { store.apply(.resolve, to: row) }
+    precondition(store.menuBadge == .running(2))
+    store.loadPreview(Demo.sessions.filter { $0.status == .idle })
+    precondition(store.menuBadge == .quiet && store.shelfBadge == .quiet)
+    store.loadPreview([])
+    precondition(store.menuBadge == .quiet)
+    print("OK · Indicadores de atenção, processamento e repouso, com filtros e favoritos")
 }
 
 @MainActor

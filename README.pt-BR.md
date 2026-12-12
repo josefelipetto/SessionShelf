@@ -2,7 +2,7 @@
 
 > **O agente terminar uma tarefa não significa que você terminou de lidar com ela.** O SessionShelf cuida dessa diferença.
 
-O SessionShelf reúne as sessões do Claude Code e do Codex, tanto dos aplicativos quanto do terminal, em uma faixa flutuante no Mac. Veja o que está em andamento, quem aguarda sua resposta e o que já está pronto para revisar. O app lê os registros locais sem instalar *hooks* nem alterar as configurações dos agentes.
+O SessionShelf reúne as sessões do Claude Code e do Codex, tanto dos aplicativos quanto do terminal, em uma faixa flutuante ou em um ícone na barra de menus do Mac. Veja o que está em andamento, quem aguarda sua resposta e o que já está pronto para revisar. O app lê os registros locais sem instalar *hooks* nem alterar as configurações dos agentes.
 
 [Instalar no Mac](#instalar-no-mac) · [Primeiro teste](#primeiro-teste) · [Relatar um problema](https://github.com/josefelipetto/SessionShelf/issues/new) · [English](README.md)
 
@@ -19,6 +19,16 @@ Clique na **estrela** para manter a sessão no início da fila, mesmo depois do 
 O ponto azul indica que a sessão aguarda sua resposta (**Responder**). O anel gira enquanto o agente trabalha (**Processando**). Os dois aparecem nos cartões e nos atalhos da faixa recolhida. Com **Reduzir movimento** ativado no macOS, o anel fica parado. Passe o mouse sobre um cartão para ler a última mensagem e clique para voltar à sessão.
 
 ![Faixa compacta com duas pendências e uma sessão em processamento](docs/compact.png)
+
+### Usar só a barra de menus
+
+A **Faixa flutuante** vem ativada por padrão. Para deixar a tela livre, clique com o botão direito no ícone do SessionShelf perto do relógio e escolha **Exibição → Somente na barra de menus**. Passe o mouse sobre o ícone para espiar as sessões ou clique nele para manter a lista aberta. Clique em uma sessão para ir à conversa ou à aba do terminal.
+
+Uma **exclamação âmbar** mostra quantas sessões precisam de resposta, revisão ou atenção a uma falha, somando todos os grupos. Quando a fila está sem pendências, as **setas circulares verde-água** mostram quantas sessões estão processando. O **ícone de pilha sem número** indica que as sessões estão em pausa ou que a fila está vazia.
+
+Quando uma sessão passa a aguardar sua resposta, aparece um aviso breve abaixo do ícone. Um clique leva direto à sessão. Os avisos aparecem enquanto a barra de menus está visível. Você pode desativá-los no mesmo menu de opções. Para trazer a faixa de volta à posição salva, escolha **Exibição → Faixa flutuante**.
+
+<img src="docs/menu-bar-pt.png" width="340" alt="A lista da barra de menus mostra quatro sessões fictícias do Claude Code e do Codex, cada uma com seu estado.">
 
 ## Instalar no Mac
 
@@ -113,7 +123,7 @@ No modo privado, a lista mostra pastas numeradas. Marque **Mostrar caminhos** pa
 
 ### Faixa, monitor e idioma
 
-O indicador na barra de menus soma as pendências de todos os grupos. Clique para fixar ou recolher o painel. Use o botão direito para abrir as opções. O ícone do olho oculta títulos, pastas, etiquetas e mensagens. Com a prévia ativa, o painel mostra até duas linhas da última mensagem disponível.
+No modo **Faixa flutuante**, clique nele para fixar ou recolher o painel. Use o botão direito para abrir as opções. O ícone do olho oculta títulos, pastas, etiquetas e mensagens. Com a prévia ativa, o painel mostra até duas linhas da última mensagem disponível.
 
 Arraste pelos **seis pontos à esquerda** da faixa, aberta ou recolhida, inclusive para outro monitor. A posição fica salva em relação à área útil da tela e acompanha mudanças de resolução e de tamanho do painel. Se o monitor for desconectado, a faixa aparece na tela principal e volta ao monitor escolhido quando ele estiver disponível. Use **⋯ → Tela** para trocar de monitor ou **⋯ → Voltar ao topo central** (*Move to Top Center*) para recentralizar.
 

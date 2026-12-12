@@ -4,6 +4,24 @@ import ShelfCore
 
 typealias Area = ShelfCore.Group
 
+enum PresentationMode: String, CaseIterable {
+    case floating, menuBarOnly
+}
+
+enum ActivityBadge: Equatable {
+    case attention(Int), running(Int), quiet
+
+    init(rows: [Row]) {
+        let pending = rows.lazy.filter { $0.stage.pending }.count
+        if pending > 0 {
+            self = .attention(pending)
+            return
+        }
+        let running = rows.lazy.filter { $0.stage == .running }.count
+        self = running > 0 ? .running(running) : .quiet
+    }
+}
+
 enum TerminalFocusResult {
     case opened, noMatch, automationDenied, failed
 
@@ -64,6 +82,8 @@ final class Scanner: @unchecked Sendable {
 @MainActor
 final class Store: ObservableObject {
     @Published private(set) var rows: [Row] = []
+    @Published private(set) var menuRows: [Row] = []
+    @Published private(set) var menuResumeID: String?
     @Published private(set) var globalPending: [Row] = []
     @Published private(set) var processingCount = 0
     @Published private(set) var processingOnly = false
@@ -80,8 +100,28 @@ final class Store: ObservableObject {
     private(set) var folderRules = FolderRules()
     @Published var showResolved = false { didSet { selectFirst() } }
     @Published var privacy = false { didSet { if !demo { defaults.set(privacy, forKey: "privacy") } } }
-    @Published var hours = 24 { didSet { if !demo { defaults.set(hours, forKey: "hours"); refresh() } } }
+    @Published var hours = 24 {
+        didSet {
+            guard hours != oldValue else { return }
+            scannedProviders.removeAll()
+            if !demo { defaults.set(hours, forKey: "hours"); refresh() }
+        }
+    }
     @Published var showResume = false
+    @Published var presentationMode: PresentationMode = .floating {
+        didSet {
+            guard presentationMode != oldValue else { return }
+            if !demo { defaults.set(presentationMode.rawValue, forKey: "presentationMode") }
+            presentationChanged()
+        }
+    }
+    @Published var menuBarAlertsEnabled = true {
+        didSet {
+            guard menuBarAlertsEnabled != oldValue else { return }
+            if !demo { defaults.set(menuBarAlertsEnabled, forKey: "menuBarAlertsEnabled") }
+            presentationChanged()
+        }
+    }
     @Published private(set) var localeID = "en"
     @Published var language: AppLanguage = .system {
         didSet {
@@ -97,6 +137,9 @@ final class Store: ObservableObject {
     private var state = QueueState()
     private var items = [Session]()
     private var scanner = Scanner()
+    private var scannedProviders = Set<Provider>()
+    private var waitingIDs = Set<String>()
+    private var previousScanTime = Date.distantPast
     private var polling = false
     private var timer: Timer?
     private let worker = DispatchQueue(label: "SessionShelf.scan", qos: .utility)
@@ -104,14 +147,19 @@ final class Store: ObservableObject {
     private var maySave = true
     private var feedback: DispatchWorkItem?
     private var openRequest = UUID()
+    private var fallbackResumeCommand: String?
     private let demo: Bool
     var layoutChanged: () -> Void = {}
     var updateBadge: () -> Void = {}
     var menu: () -> Void = {}
     var editTags: (Row) -> Void = { _ in }
     var languageChanged: () -> Void = {}
+    var presentationChanged: () -> Void = {}
+    var notifyWaiting: (Row) -> Void = { _ in }
 
     var selection: Row? { rows.first { $0.id == selectedID } ?? rows.first }
+    var menuBadge: ActivityBadge { ActivityBadge(rows: menuRows) }
+    var shelfBadge: ActivityBadge { ActivityBadge(rows: rows) }
     var pending: Int { rows.filter { $0.stage.pending }.count }
     var pageSize: Int {
         get { preferredPageSize }
@@ -157,6 +205,8 @@ final class Store: ObservableObject {
             loading = false
             rebuild()
         } else {
+            presentationMode = PresentationMode(rawValue: defaults.string(forKey: "presentationMode") ?? "") ?? .floating
+            menuBarAlertsEnabled = defaults.object(forKey: "menuBarAlertsEnabled") as? Bool ?? true
             let savedSize = defaults.integer(forKey: "pageSize")
             if Self.pageSizes.contains(savedSize) { preferredPageSize = savedSize }
             folderRules = FolderRules.load(from: defaults)
@@ -200,26 +250,43 @@ final class Store: ObservableObject {
         polling = true
         let hours = self.hours, snapshot = state, scanner = self.scanner
         worker.async {
+            let startedAt = Date()
             let scan = scanner.read(hours: hours, queue: snapshot)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.polling = false
                 if self.hours != hours || self.state != snapshot || self.scanner !== scanner { self.refresh(); return }
-                self.receive(scan)
+                self.receive(scan, at: startedAt)
             }
         }
     }
 
-    func receive(_ scan: Scan) {
+    func receive(_ scan: Scan, at scanTime: Date = Date()) {
         if loading { loading = false }
         if errors != scan.errors { errors = scan.errors }
+        let successful = Set(Provider.allCases).subtracting(scan.errors)
+        let comparable = scannedProviders.intersection(successful)
+        scannedProviders = successful
+        let previousTime = previousScanTime
+        previousScanTime = scanTime
         guard items != scan.sessions else { return }
+        let knownIDs = Set(items.map(\.id))
         items = scan.sessions
         if sort == .manual {
             let all = state.rows(items, showResolved: true, sort: .manual, rules: folderRules)
             _ = rememberManualOrder(all)
         }
-        rebuild()
+        let all = rebuild()
+        let wasWaiting = waitingIDs
+        waitingIDs = Set(all.filter { $0.session.status == .waiting }.map(\.id))
+        guard presentationMode == .menuBarOnly, menuBarAlertsEnabled else { return }
+        // Source timestamps can be rounded to seconds. A newly discovered old
+        // session (for example a retained favorite) is not a fresh request.
+        let earliest = Date(timeIntervalSince1970: floor(previousTime.timeIntervalSince1970))
+        if let row = menuRows.first(where: {
+            $0.stage == .waiting && comparable.contains($0.session.provider) &&
+            !wasWaiting.contains($0.id) && (knownIDs.contains($0.id) || $0.session.updatedAt >= earliest)
+        }) { notifyWaiting(row) }
     }
 
     func setSort(_ newSort: ShelfSort) {
@@ -246,14 +313,19 @@ final class Store: ObservableObject {
         rebuild()
     }
 
-    private func rebuild() {
+    @discardableResult
+    private func rebuild() -> [Row] {
         let oldSize = expandedSize
         let all = state.rows(items, showResolved: true, rules: folderRules)
         let ungrouped = all.contains { $0.group == .other }
         if hasOther != ungrouped { hasOther = ungrouped }
         let allPending = all.filter { $0.stage.pending }
         if globalPending != allPending { globalPending = allPending }
-        let scoped = state.rows(items, group: area, showResolved: showResolved, sort: sort, rules: folderRules)
+        let ordered = sort == .priority ? all : state.rows(items, showResolved: true, sort: sort, rules: folderRules)
+        let eligible = showResolved ? ordered : ordered.filter { $0.stage != .resolved }
+        if menuRows != eligible { menuRows = eligible }
+        if let menuResumeID, !eligible.contains(where: { $0.id == menuResumeID }) { self.menuResumeID = nil }
+        let scoped = area.map { group in eligible.filter { $0.group == group } } ?? eligible
         let running = scoped.filter { $0.stage == .running }
         if processingCount != running.count { processingCount = running.count }
         if processingOnly && running.isEmpty { processingOnly = false }
@@ -265,6 +337,7 @@ final class Store: ObservableObject {
         }
         updateBadge()
         if expanded && expandedSize != oldSize { layoutChanged() }
+        return all
     }
 
     private func selectFirst() {
@@ -379,50 +452,68 @@ final class Store: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: job)
     }
 
-    func open(_ row: Row) {
+    func open(_ row: Row, completion: ((Bool) -> Void)? = nil) {
         let token = UUID()
         openRequest = token
-        select(row)
+        let fromShelf = presentationMode == .floating
+        if fromShelf { select(row) }
+        notice = nil
+        menuResumeID = nil
+        fallbackResumeCommand = nil
         let item = row.session
-        guard !demo else { return }
-        if let candidate = item.terminalFocusCandidate {
+        guard !demo else { completion?(true); return }
+        let candidate = item.terminalFocusCandidate
+        let finish: (String?) -> Void = { [weak self] error in
+            guard let self, self.openRequest == token else { return }
+            let useShelf = fromShelf && self.presentationMode == .floating
+            if let error {
+                if let command = candidate?.resumeCommand, self.menuRows.contains(where: { $0.id == row.id }) {
+                    self.fallbackResumeCommand = command
+                    self.menuResumeID = row.id
+                }
+                if useShelf, candidate != nil, self.rows.contains(where: { $0.id == row.id }) {
+                    self.select(row)
+                    self.showResume = self.menuResumeID == row.id
+                    self.setExpanded(true)
+                }
+                self.flash(error)
+            } else if useShelf, !self.pinned {
+                self.setExpanded(false)
+            }
+            completion?(error == nil)
+        }
+        if let candidate {
             DispatchQueue.global(qos: .userInitiated).async {
                 let script = TerminalLocator.focusScript(for: candidate)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.openRequest == token else { return }
                     if let message = TerminalFocusResult.run(script).failureMessage {
                         // A Codex thread can have both a TUI history and a desktop link.
-                        if item.deepLink != nil { self.openDesktop(item, request: token); return }
-                        guard self.rows.contains(where: { $0.id == item.id }) else { return }
-                        self.select(row)
-                        self.showResume = true
-                        self.setExpanded(true)
-                        self.flash(message)
-                    } else if !self.pinned {
-                        self.setExpanded(false)
+                        if item.deepLink != nil { self.openDesktop(item, finish: finish) }
+                        else { finish(message) }
+                    } else {
+                        finish(nil)
                     }
                 }
             }
         } else {
-            openDesktop(item, request: token)
+            openDesktop(item, finish: finish)
         }
     }
 
-    private func openDesktop(_ item: Session, request token: UUID) {
+    private func openDesktop(_ item: Session, finish: @escaping (String?) -> Void) {
         if let url = item.deepLink,
            let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: item.provider.bundleID) {
-            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) { [weak self] _, error in
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) { _, error in
                 DispatchQueue.main.async {
-                    guard self?.openRequest == token else { return }
-                    if error != nil { self?.flash(L("Não foi possível abrir a conversa.")) }
-                    else if self?.pinned == false { self?.setExpanded(false) }
+                    finish(error == nil ? nil : L("Não foi possível abrir a conversa."))
                 }
             }
-        } else { flash(L("O aplicativo ou o link desta conversa não está disponível.")) }
+        } else { finish(L("O aplicativo ou o link desta conversa não está disponível.")) }
     }
 
     func copy(_ row: Row) {
-        guard let command = row.session.resumeCommand else { return }
+        guard let command = row.session.resumeCommand ?? (menuResumeID == row.id ? fallbackResumeCommand : nil) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(command, forType: .string)
         flash(L("Comando copiado. Use na pasta do projeto."))

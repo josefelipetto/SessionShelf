@@ -82,7 +82,7 @@
 "Cancelar" = "Cancelar";
 "Revisão, urgente, próximos passos" = "Revisión, urgente, próximos pasos";
 "Revisão, API, próximos passos" = "Revisión, API, próximos pasos";
-"SessionShelf · Clique para fixar ou recolher. Botão direito para opções." = "SessionShelf · Haz clic para fijar o contraer. Haz clic derecho para ver las opciones.";
+"Clique para fixar ou recolher. Botão direito para opções." = "Haz clic para fijar o contraer. Haz clic derecho para ver las opciones.";
 "Mostrar faixa" = "Mostrar barra";
 "Ocultar faixa" = "Ocultar barra";
 "Arraste para mover a faixa" = "Arrastra para mover la barra";
@@ -154,3 +154,9 @@
 "Reordenar" = "Reordenar";
 "Mover para a esquerda" = "Mover a la izquierda";
 "Mover para a direita" = "Mover a la derecha";
+"Exibição" = "Presentación";
+"Faixa flutuante" = "Barra flotante";
+"Somente na barra de menus" = "Solo en la barra de menús";
+"Avisar quando uma sessão precisar de resposta" = "Avisar cuando una sesión necesite respuesta";
+"Passe o mouse ou clique para ver as sessões. Botão direito para opções." = "Pasa el cursor o haz clic para ver las sesiones. Haz clic derecho para ver las opciones.";
+"Ver todas as sessões" = "Ver todas las sesiones";

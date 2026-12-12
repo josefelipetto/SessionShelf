@@ -2,7 +2,7 @@
 
 > **Just because your agent is done doesn’t mean you are.** SessionShelf keeps track of what still needs your attention.
 
-SessionShelf brings your Claude Code and Codex sessions from desktop apps and terminals into one floating panel on your Mac. See what’s running, who’s waiting for a reply, and what’s ready for review. It reads local activity without installing hooks or changing your agent settings.
+SessionShelf brings your Claude Code and Codex sessions from desktop apps and terminals into a floating shelf or a menu bar icon on your Mac. See what’s running, who’s waiting for a reply, and what’s ready for review. It reads local activity without installing hooks or changing your agent settings.
 
 [Install](#install) · [Try it in two minutes](#try-it-in-two-minutes) · [Report a problem](https://github.com/josefelipetto/SessionShelf/issues/new) · [Português](README.pt-BR.md)
 
@@ -19,6 +19,16 @@ Click the **star** to keep that session at the front, even beyond the selected t
 A blue dot marks a session waiting for your reply (**Reply**). A spinning ring means the agent is working (**Running**). Both appear on the cards and their compact shortcuts. With **Reduce Motion** enabled in macOS, the ring stays still. Hover to preview the latest message, then click a card to jump back in.
 
 <img src="docs/compact-en.png" width="446" alt="Compact shelf showing pending and running counts, priority dots and session shortcuts.">
+
+### Keep SessionShelf in the menu bar
+
+The **Floating Shelf** is the default. To keep your desktop clear, right-click the SessionShelf icon near the clock and choose **Presentation → Menu Bar Only**. Hover over the icon for a quick look or click it to keep the list open. Click a session to jump to its chat or terminal tab.
+
+An **amber exclamation mark** counts sessions that need a reply, a review or a look at an error, across all groups. When the queue has no pending items, **teal circular arrows** show how many sessions are running. A **plain stack** means there are no pending or running sessions.
+
+When a session starts waiting for your reply, a brief alert under the icon lets you jump straight to it. Alerts appear while the menu bar is visible. You can turn them off in the same options menu. To bring the shelf back to its saved position, choose **Presentation → Floating Shelf**.
+
+<img src="docs/menu-bar-en.png" width="340" alt="The menu bar list shows four fictional Claude Code and Codex sessions, each with its current status.">
 
 ## Install
 

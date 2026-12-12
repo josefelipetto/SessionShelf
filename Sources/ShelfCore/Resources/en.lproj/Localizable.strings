@@ -82,7 +82,7 @@
 "Cancelar" = "Cancel";
 "Revisão, urgente, próximos passos" = "Review, urgent, next steps";
 "Revisão, API, próximos passos" = "Review, API, next steps";
-"SessionShelf · Clique para fixar ou recolher. Botão direito para opções." = "SessionShelf · Click to pin or collapse. Right-click for options.";
+"Clique para fixar ou recolher. Botão direito para opções." = "Click to pin or collapse. Right-click for options.";
 "Mostrar faixa" = "Show shelf";
 "Ocultar faixa" = "Hide shelf";
 "Arraste para mover a faixa" = "Drag to move the shelf";
@@ -154,3 +154,9 @@
 "Reordenar" = "Reorder";
 "Mover para a esquerda" = "Move left";
 "Mover para a direita" = "Move right";
+"Exibição" = "Presentation";
+"Faixa flutuante" = "Floating Shelf";
+"Somente na barra de menus" = "Menu Bar Only";
+"Avisar quando uma sessão precisar de resposta" = "Notify when a session needs a reply";
+"Passe o mouse ou clique para ver as sessões. Botão direito para opções." = "Hover or click to view sessions. Right-click for options.";
+"Ver todas as sessões" = "View all sessions";

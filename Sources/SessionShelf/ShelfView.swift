@@ -69,46 +69,66 @@ struct ShelfView: View {
         .id(store.localeID)
     }
 
-    @ViewBuilder private var count: some View {
-        if store.processingOnly {
+    @ViewBuilder private func activityControls(compact: Bool) -> some View {
+        let badge = store.shelfBadge
+        let area = compact ? store.area : nil
+        if store.processingOnly && !compact {
             Button { store.toggleProcessing() } label: {
                 Label(L("Voltar"), systemImage: "chevron.left").fontWeight(.medium).fixedSize()
             }
+        }
+        if case .running = badge {
+            processingButton(badge, area: area, primary: true)
         } else {
-            pendingLabel
-        }
-    }
-
-    private var pendingText: String {
-        if store.loading { return L("Lendo…") }
-        if store.pending == 0 { return store.processingCount > 0 ? L("Sem pendências") : L("Em dia") }
-        return L(store.pending == 1 ? "%d pendente" : "%d pendentes", store.pending)
-    }
-
-    private var pendingLabel: some View {
-        HStack(spacing: 6) {
-            Image(systemName: store.errors.isEmpty && !store.saveError ? "rectangle.stack.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(store.errors.isEmpty && !store.saveError ? (store.rows.first?.stage.color ?? quiet) : .orange)
-            Text(pendingText)
-                .font(.system(size: 12, weight: .semibold)).monospacedDigit()
-        }.fixedSize()
-    }
-
-    @ViewBuilder private var processing: some View {
-        if store.processingCount > 0 {
-            Button { store.toggleProcessing(); store.setExpanded(true) } label: {
-                HStack(spacing: 6) {
-                    ProcessingMark()
-                    Text(L("%d processando", store.processingCount))
-                        .monospacedDigit().font(.system(size: 11, weight: .semibold))
+            if compact {
+                Button { store.setExpanded(true) } label: {
+                    badgeLabel(badge, area: area, primary: true)
                 }
-                .foregroundStyle(Stage.running.color)
-                .padding(.horizontal, 7).frame(height: 22)
-                .background(Stage.running.color.opacity(store.processingOnly ? 0.21 : 0.095),
-                            in: RoundedRectangle(cornerRadius: 7))
-                .fixedSize()
-            }.help(store.processingOnly ? L("Voltar à fila completa") : L("Mostrar apenas sessões processando"))
+                .help(L("Mostrar fila"))
+            } else {
+                badgeLabel(badge, area: nil, primary: true)
+            }
+            if store.processingCount > 0 {
+                processingButton(.running(store.processingCount), area: nil, primary: false)
+            }
         }
+    }
+
+    private func badgeLabel(_ badge: ActivityBadge, area: Area?, primary: Bool) -> some View {
+        let label = store.loading ? L("Lendo…") : badge.accessibilityLabel
+        let text: String
+        if let area, case .attention(let count) = badge {
+            text = "\(area.label) · \(count)"
+        } else {
+            text = [area?.label, label].compactMap { $0 }.joined(separator: " · ")
+        }
+        let issue = primary ? readIssue : nil
+        return HStack(spacing: 5) {
+            Image(systemName: badge.symbol)
+            Text(text).monospacedDigit()
+            if issue != nil { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+        }
+        .font(.system(size: primary ? 12 : 11, weight: .semibold))
+        .foregroundStyle(Color(nsColor: badge.tint))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([area?.label, label, issue]
+            .compactMap { $0 }.joined(separator: " · "))
+    }
+
+    private var readIssue: String? {
+        if !store.errors.isEmpty { return warning }
+        return store.saveError ? L("Erro ao ler decisões") : nil
+    }
+
+    private func processingButton(_ badge: ActivityBadge, area: Area?, primary: Bool) -> some View {
+        Button { store.toggleProcessing(); store.setExpanded(true) } label: {
+            badgeLabel(badge, area: area, primary: primary)
+                .padding(.horizontal, 7).frame(height: 22)
+                .background(Color(nsColor: badge.tint).opacity(store.processingOnly ? 0.21 : 0.095),
+                            in: RoundedRectangle(cornerRadius: 7))
+        }
+        .help(store.processingOnly ? L("Voltar à fila completa") : L("Mostrar apenas sessões processando"))
     }
 
     private var compactLimit: Int { store.processingCount == 0 ? 7 : 4 }
@@ -146,13 +166,7 @@ struct ShelfView: View {
     private var compact: some View {
         HStack(spacing: 6) {
             grip.onHover(perform: compactGripHover)
-            Button { store.setExpanded(true) } label: {
-                if let area = store.area {
-                    Label("\(area.label) · \(store.pending)", systemImage: "line.3.horizontal.decrease.circle")
-                        .font(.system(size: 12, weight: .semibold)).fixedSize()
-                } else { pendingLabel }
-            }.help(L("Mostrar fila"))
-            processing
+            activityControls(compact: true)
             Rectangle().fill(.white.opacity(0.16)).frame(width: 1, height: 14)
             if store.rows.isEmpty {
                 Text(store.loading ? L("Buscando sessões locais") : L("Nenhuma sessão visível"))
@@ -186,8 +200,7 @@ struct ShelfView: View {
     private var header: some View {
         HStack(spacing: 7) {
             grip
-            count
-            processing
+            activityControls(compact: false)
             dragSpace
             HStack(spacing: 2) {
                 filter(L("Todas"), nil)

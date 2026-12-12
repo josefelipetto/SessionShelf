@@ -1,6 +1,46 @@
 import SwiftUI
 import ShelfCore
 
+extension ActivityBadge {
+    var symbol: String {
+        switch self {
+        case .attention: return "exclamationmark.circle.fill"
+        case .running: return "arrow.triangle.2.circlepath"
+        case .quiet: return "rectangle.stack"
+        }
+    }
+
+    var accessibilityLabel: String {
+        switch self {
+        case .attention(let count): return L(count == 1 ? "%d pendente" : "%d pendentes", count)
+        case .running(let count): return L("%d processando", count)
+        case .quiet: return L("Em dia")
+        }
+    }
+
+    var tint: NSColor {
+        switch self {
+        case .attention: return Self.amber
+        case .running: return Self.teal
+        case .quiet: return .secondaryLabelColor
+        }
+    }
+
+    private static let amber = NSColor(name: nil) { appearance in
+        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+            return NSColor(srgbRed: 1, green: 0.75, blue: 0.35, alpha: 1)
+        }
+        return NSColor(srgbRed: 0.52, green: 0.28, blue: 0, alpha: 1)
+    }
+
+    private static let teal = NSColor(name: nil) { appearance in
+        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+            return NSColor(srgbRed: 0.37, green: 0.86, blue: 0.82, alpha: 1)
+        }
+        return NSColor(srgbRed: 0, green: 0.39, blue: 0.37, alpha: 1)
+    }
+}
+
 extension Priority {
     var tint: Color {
         switch self {
