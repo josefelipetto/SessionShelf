@@ -470,6 +470,7 @@ struct ShelfView: View {
 
     @ViewBuilder private func context(_ row: Row) -> some View {
         Button(L("Abrir sessão")) { store.open(row) }
+        MarkReadMenuItem(store: store, row: row)
         if row.session.resumeCommand != nil { Button(L("Copiar comando de retomada")) { store.copy(row) } }
         Button { store.apply(.setFavorite(!row.isFavorite), to: row) } label: {
             Label(row.isFavorite ? L("Remover dos favoritos") : L("Adicionar aos favoritos"),

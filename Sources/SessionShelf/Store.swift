@@ -395,6 +395,16 @@ final class Store: ObservableObject {
         return moveSession(row.id, relativeTo: target.id, after: offset > 0)
     }
 
+    func markRead(_ row: Row) {
+        // A new message may arrive while the context menu is open or the app is launching.
+        guard row.activity == .unread,
+              let current = menuRows.first(where: { $0.id == row.id }),
+              current.activity == .unread,
+              current.session.revision == row.session.revision,
+              current.session.message == row.session.message else { return }
+        apply(.markRead, to: current)
+    }
+
     func apply(_ action: QueueState.Action, to row: Row) {
         var next = state
         next.apply(action, to: row.session)
@@ -472,12 +482,7 @@ final class Store: ObservableObject {
                 }
                 self.flash(error)
             } else {
-                // The clicked snapshot is the one the user opened. A later poll
-                // can already contain another message when macOS calls back.
-                if item.hasAssistantMessage, let latest = self.menuRows.first(where: { $0.id == item.id }),
-                   latest.session.revision == item.revision, latest.session.message == item.message {
-                    self.apply(.markRead, to: row)
-                }
+                self.markRead(row)
                 if useShelf, !self.pinned { self.setExpanded(false) }
             }
             completion?(error == nil)

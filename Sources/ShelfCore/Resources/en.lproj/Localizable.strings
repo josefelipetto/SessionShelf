@@ -163,6 +163,7 @@
 "Ver todas as sessões" = "View all sessions";
 "Mensagem não lida" = "Unread message";
 "Mensagem lida" = "Message read";
+"Marcar como lida" = "Mark as read";
 "%d sessão aguarda sua resposta" = "%d session needs your reply";
 "%d sessões aguardam sua resposta" = "%d sessions need your reply";
 "%d sessão com mensagem não lida" = "%d session with an unread message";

@@ -69,6 +69,19 @@ extension Row {
     }
 }
 
+struct MarkReadMenuItem: View {
+    let store: Store
+    let row: Row
+
+    var body: some View {
+        if row.activity == .unread {
+            Button { store.markRead(row) } label: {
+                Label(L("Marcar como lida"), systemImage: "envelope.open")
+            }
+        }
+    }
+}
+
 extension Priority {
     var tint: Color {
         switch self {

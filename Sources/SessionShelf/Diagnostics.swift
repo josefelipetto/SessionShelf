@@ -384,14 +384,43 @@ private func checkActivityCounters() throws {
         defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: folder)
     }
-    let live = Store(defaults: defaults, stateURL: folder.appendingPathComponent("decisions.json"))
+    let stateURL = folder.appendingPathComponent("decisions.json")
+    let live = Store(defaults: defaults, stateURL: stateURL)
     let unreachable = Session(provider: .codex, externalID: "invalid-link", title: "Unreachable",
                               directory: "/Work", message: "Done.", status: .review, updatedAt: .now, revision: "r1")
     live.receive(Scan(sessions: [unreachable]))
     var opened: Bool?
     live.open(live.menuRows[0]) { opened = $0 }
     precondition(opened == false && live.menuCounts.unread == 1)
-    print("OK · Contadores simultâneos, filtros, leitura ao abrir e novas mensagens")
+
+    let inbox = Scan(sessions: [unreachable, waiting.session])
+    live.receive(inbox)
+    live.notice = nil
+    live.setExpanded(true)
+    live.toggleActivityFilter(.unread)
+    let original = live.rows[0]
+    live.markRead(original)
+    let onlyQuestion = ActivityCounts(reply: 1)
+    precondition(live.menuCounts == onlyQuestion && live.shelfCounts == onlyQuestion)
+    precondition(live.expanded && live.notice == nil && live.activityFilter == nil)
+    precondition(live.rows.contains { $0.id == original.id && $0.stage == .review && $0.activity == nil })
+
+    let restored = Store(defaults: defaults, stateURL: stateURL)
+    restored.presentationMode = .menuBarOnly
+    restored.receive(inbox)
+    restored.markRead(waiting)
+    precondition(restored.menuCounts == onlyQuestion && restored.shelfCounts == onlyQuestion)
+    let newer = Session(provider: .codex, externalID: unreachable.externalID, title: unreachable.title,
+                        directory: unreachable.directory, message: unreachable.message, status: .review,
+                        updatedAt: .now, revision: "r2")
+    restored.receive(Scan(sessions: [newer, waiting.session]))
+    // A context menu can stay open while a new response arrives, even with identical text.
+    restored.markRead(original)
+    precondition(restored.menuCounts.unread == 1 && restored.shelfCounts.unread == 1)
+    restored.markRead(restored.menuRows.first { $0.activity == .unread }!)
+    restored.markRead(original)
+    precondition(restored.menuCounts == onlyQuestion && restored.shelfCounts == onlyQuestion)
+    print("OK · Contadores simultâneos, filtros, leitura manual e ao abrir, persistência e novas mensagens")
 }
 
 @MainActor

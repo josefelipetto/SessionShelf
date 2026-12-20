@@ -24,7 +24,9 @@ The compact shelf has three counters. An **amber question bubble** counts sessio
 
 The **Floating Shelf** is the default. To keep your desktop clear, right-click the SessionShelf icon near the clock and choose **Presentation → Menu Bar Only**. Hover over the icon for a quick look or click it to keep the list open. Click a session to jump to its chat or terminal tab.
 
-The stacked windows in the menu bar show the same counters across all groups. Each number counts sessions, even if several messages arrived in one conversation. Zero counts disappear. Hovering over the list keeps messages unread. Opening a session successfully from SessionShelf marks its current message as read on this Mac. A later message counts again. A request that needs your reply stays in the question count until the agent moves on or you close the card.
+The stacked windows in the menu bar show the same counters across all groups. Each number counts sessions, even if several messages arrived in one conversation. Zero counts disappear.
+
+Click the **blue dot** in the menu bar list to mark a message as read and stay where you are. You can also right-click the row or the floating card and choose **Mark as read**. Opening the session from SessionShelf also marks the current message as read on this Mac. Hovering keeps it unread. A new message brings the dot back. Questions stay pending until the agent moves on or you close the card.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/menu-counters-dark.png">

@@ -131,7 +131,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func menuBegan() { menuDepth += 1; hoverJob?.cancel() }
     @objc private func menuEnded() {
         menuDepth = max(0, menuDepth - 1)
-        if menuDepth == 0 && !inside() { hover(false) }
+        guard menuDepth == 0 else { return }
+        statusPopover?.scheduleHoverDismissal()
+        if !inside() { hover(false) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

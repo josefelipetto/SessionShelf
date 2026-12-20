@@ -136,7 +136,7 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         if isShown && popover.contentSize != size { popover.contentSize = size }
     }
 
-    private func scheduleHoverDismissal() {
+    func scheduleHoverDismissal() {
         guard isShown, !overButton, !overContent, !staysOpen else { return }
         // A brief gap lets the pointer cross the menu bar and the popover arrow.
         scheduleDismissal(after: 0.45)
@@ -145,7 +145,7 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
     private func scheduleDismissal(after delay: TimeInterval) {
         dismissJob?.cancel()
         let job = DispatchWorkItem { [weak self] in
-            guard let self, !self.overButton, !self.overContent, !self.staysOpen else { return }
+            guard let self, self.canPresent(), !self.overButton, !self.overContent, !self.staysOpen else { return }
             self.close()
         }
         dismissJob = job

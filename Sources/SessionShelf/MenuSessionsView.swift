@@ -108,12 +108,18 @@ struct MenuSessionsView: View {
             .filter { !$0.isEmpty }.joined(separator: ", ")
 
         return HStack(spacing: 0) {
+            if row.activity == .unread {
+                UnreadButton(title: title) { store.markRead(row) }
+                    .padding(.leading, 8)
+            }
             Button { openSession(row) } label: {
                 HStack(spacing: 9) {
-                    SessionStateMark(stage: row.stage, activity: row.activity)
-                        .frame(width: 26, height: 26)
-                        .background(row.activity == nil ? Color(white: 0.16) : Color.primary.opacity(0.07),
-                                    in: RoundedRectangle(cornerRadius: 7))
+                    if row.activity != .unread {
+                        SessionStateMark(stage: row.stage, activity: row.activity)
+                            .frame(width: 26, height: 26)
+                            .background(row.activity == nil ? Color(white: 0.16) : Color.primary.opacity(0.07),
+                                        in: RoundedRectangle(cornerRadius: 7))
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 4) {
                             if row.isFavorite {
@@ -133,7 +139,8 @@ struct MenuSessionsView: View {
                     Spacer(minLength: 2)
                     Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 8)
+                .padding(.leading, row.activity == .unread ? 9 : 8)
+                .padding(.trailing, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -151,10 +158,38 @@ struct MenuSessionsView: View {
         .frame(height: preview ? Self.alertRowHeight : Self.rowHeight)
         .background(hoveredID == row.id ? Color.primary.opacity(0.08) : .clear,
                     in: RoundedRectangle(cornerRadius: 7))
+        .contentShape(Rectangle())
+        .contextMenu { MarkReadMenuItem(store: store, row: row) }
         .onHover { hovering in
             if hovering { hoveredID = row.id }
             else if hoveredID == row.id { hoveredID = nil }
         }
         .padding(.horizontal, 6)
+    }
+}
+
+private struct UnreadButton: View {
+    let title: String
+    let markRead: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: markRead) {
+            SwiftUI.Group {
+                if hovered {
+                    Image(systemName: "envelope.open")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color(nsColor: ActivityKind.unread.tint))
+                } else {
+                    ActivityMark(kind: .unread)
+                }
+            }
+            .frame(width: 26, height: 26)
+            .background(Color.primary.opacity(hovered ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .onHover { hovered = $0 }
+        .help(L("Marcar como lida"))
+        .accessibilityLabel(L("Marcar como lida") + " · " + title)
     }
 }

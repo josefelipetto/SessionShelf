@@ -24,7 +24,9 @@ A faixa recolhida tem três contadores. O **balão âmbar com interrogação** c
 
 A **Faixa flutuante** vem ativada por padrão. Para deixar a tela livre, clique com o botão direito no ícone do SessionShelf perto do relógio e escolha **Exibição → Somente na barra de menus**. Passe o mouse sobre o ícone para espiar as sessões ou clique nele para manter a lista aberta. Clique em uma sessão para ir à conversa ou à aba do terminal.
 
-Na barra de menus, as janelas empilhadas mostram os mesmos contadores para todos os grupos. Cada número conta sessões, mesmo que cheguem várias mensagens na mesma conversa. Contadores zerados desaparecem. Passar o mouse mantém as mensagens como não lidas. Abrir a sessão com sucesso pelo SessionShelf marca a mensagem atual como lida neste Mac. Uma nova mensagem volta a contar. Uma pergunta permanece no balão até o agente seguir adiante ou você fechar o cartão.
+Na barra de menus, as janelas empilhadas mostram os mesmos contadores para todos os grupos. Cada número conta sessões, mesmo que cheguem várias mensagens na mesma conversa. Contadores zerados desaparecem.
+
+Clique no **ponto azul** da lista da barra de menus para marcar a mensagem como lida sem sair de onde está. Também dá para clicar com o botão direito na linha ou no cartão da faixa e escolher **Marcar como lida**. Abrir a sessão pelo SessionShelf também marca a mensagem atual como lida neste Mac. Passar o mouse mantém a mensagem como não lida. Uma nova mensagem traz o ponto de volta. Perguntas continuam pendentes até o agente seguir adiante ou você fechar o cartão.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/menu-counters-dark.png">
