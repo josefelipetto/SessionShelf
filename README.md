@@ -26,7 +26,9 @@ The **Floating Shelf** is the default. To keep your desktop clear, right-click t
 
 The stacked windows in the menu bar show the same counters across all groups. Each number counts sessions, even if several messages arrived in one conversation. Zero counts disappear.
 
-Click the **blue dot** in the menu bar list to mark a message as read and stay where you are. You can also right-click the row or the floating card and choose **Mark as read**. Opening the session from SessionShelf also marks the current message as read on this Mac. Hovering keeps it unread. A new message brings the dot back. Questions stay pending until the agent moves on or you close the card.
+Click the **blue dot** in the menu bar list or right-click a row or card and choose **Mark as read**. This removes the session from the active list without opening it. A new reply brings it back. To restore it sooner, turn on **Show closed sessions**, then right-click the session and choose **Reopen**.
+
+Opening a session by clicking its title clears the blue dot and keeps the card in your queue for follow-up. Hovering keeps it unread. Questions stay pending until the agent moves on or you close the card.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/menu-counters-dark.png">

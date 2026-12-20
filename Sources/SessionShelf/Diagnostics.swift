@@ -359,6 +359,7 @@ private func checkActivityCounters() throws {
     var didOpen = false
     store.open(unread) { didOpen = $0 }
     precondition(didOpen && store.menuCounts.reply == 1 && store.menuCounts.unread == 0)
+    precondition(store.menuRows.contains { $0.id == unread.id && $0.stage == .review && $0.activity == nil })
     store.apply(.setFavorite(true), to: unread)
     store.receive(Scan(sessions: samples))
     precondition(store.menuCounts.unread == 0 && store.shelfCounts.unread == 0)
@@ -403,13 +404,14 @@ private func checkActivityCounters() throws {
     let onlyQuestion = ActivityCounts(reply: 1)
     precondition(live.menuCounts == onlyQuestion && live.shelfCounts == onlyQuestion)
     precondition(live.expanded && live.notice == nil && live.activityFilter == nil)
-    precondition(live.rows.contains { $0.id == original.id && $0.stage == .review && $0.activity == nil })
+    precondition(live.rows.map(\.id) == [waiting.id] && live.menuRows == live.rows)
 
     let restored = Store(defaults: defaults, stateURL: stateURL)
     restored.presentationMode = .menuBarOnly
     restored.receive(inbox)
     restored.markRead(waiting)
     precondition(restored.menuCounts == onlyQuestion && restored.shelfCounts == onlyQuestion)
+    precondition(restored.menuRows.map(\.id) == [waiting.id] && restored.rows == restored.menuRows)
     let newer = Session(provider: .codex, externalID: unreachable.externalID, title: unreachable.title,
                         directory: unreachable.directory, message: unreachable.message, status: .review,
                         updatedAt: .now, revision: "r2")
@@ -420,7 +422,15 @@ private func checkActivityCounters() throws {
     restored.markRead(restored.menuRows.first { $0.activity == .unread }!)
     restored.markRead(original)
     precondition(restored.menuCounts == onlyQuestion && restored.shelfCounts == onlyQuestion)
-    print("OK · Contadores simultâneos, filtros, leitura manual e ao abrir, persistência e novas mensagens")
+    precondition(restored.menuRows.map(\.id) == [waiting.id] && restored.rows == restored.menuRows)
+    restored.showResolved = true
+    let closed = restored.menuRows.first { $0.id == original.id }!
+    precondition(closed.stage == .resolved && closed.session.revision == newer.revision)
+    restored.apply(.reopen, to: closed)
+    restored.showResolved = false
+    precondition(restored.menuRows.contains { $0.id == original.id && $0.stage == .review && $0.activity == nil })
+    precondition(restored.rows == restored.menuRows && restored.menuCounts == onlyQuestion)
+    print("OK · Contadores, filtros, leitura ao abrir, remoção manual, persistência, nova resposta e reabertura")
 }
 
 @MainActor

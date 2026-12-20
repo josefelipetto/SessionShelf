@@ -26,7 +26,9 @@ A **Faixa flutuante** vem ativada por padrão. Para deixar a tela livre, clique 
 
 Na barra de menus, as janelas empilhadas mostram os mesmos contadores para todos os grupos. Cada número conta sessões, mesmo que cheguem várias mensagens na mesma conversa. Contadores zerados desaparecem.
 
-Clique no **ponto azul** da lista da barra de menus para marcar a mensagem como lida sem sair de onde está. Também dá para clicar com o botão direito na linha ou no cartão da faixa e escolher **Marcar como lida**. Abrir a sessão pelo SessionShelf também marca a mensagem atual como lida neste Mac. Passar o mouse mantém a mensagem como não lida. Uma nova mensagem traz o ponto de volta. Perguntas continuam pendentes até o agente seguir adiante ou você fechar o cartão.
+Clique no **ponto azul** da lista da barra de menus ou clique com o botão direito na linha ou no cartão e escolha **Marcar como lida**. A sessão sai da lista ativa sem abrir a conversa. Uma nova resposta traz a sessão de volta. Para recuperá-la antes disso, ative **Mostrar fechadas**, clique com o botão direito na sessão e escolha **Reabrir**.
+
+Abrir a conversa pelo título tira o ponto azul e mantém o cartão na fila para você retomar depois. Passar o mouse mantém a mensagem como não lida. Perguntas continuam pendentes até o agente seguir adiante ou você fechar o cartão.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/menu-counters-dark.png">

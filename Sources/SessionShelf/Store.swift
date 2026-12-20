@@ -395,20 +395,24 @@ final class Store: ObservableObject {
         return moveSession(row.id, relativeTo: target.id, after: offset > 0)
     }
 
-    func markRead(_ row: Row) {
+    func markRead(_ row: Row, dismiss: Bool = true) {
         // A new message may arrive while the context menu is open or the app is launching.
         guard row.activity == .unread,
               let current = menuRows.first(where: { $0.id == row.id }),
               current.activity == .unread,
               current.session.revision == row.session.revision,
               current.session.message == row.session.message else { return }
-        apply(.markRead, to: current)
+        // Save the receipt and the dismissal together, for this revision only.
+        var next = state
+        next.apply(.markRead, to: current.session)
+        if dismiss { next.apply(.resolve, to: current.session) }
+        guard save(next) else { return }
+        rebuild()
     }
 
     func apply(_ action: QueueState.Action, to row: Row) {
         var next = state
         next.apply(action, to: row.session)
-        if case .markRead = action, next == state { return }
         guard save(next) else { return }
         if case .priority = action { selectedID = row.id }
         rebuild()
@@ -482,7 +486,7 @@ final class Store: ObservableObject {
                 }
                 self.flash(error)
             } else {
-                self.markRead(row)
+                self.markRead(row, dismiss: false)
                 if useShelf, !self.pinned { self.setExpanded(false) }
             }
             completion?(error == nil)

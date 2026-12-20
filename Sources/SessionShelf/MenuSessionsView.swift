@@ -159,7 +159,14 @@ struct MenuSessionsView: View {
         .background(hoveredID == row.id ? Color.primary.opacity(0.08) : .clear,
                     in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
-        .contextMenu { MarkReadMenuItem(store: store, row: row) }
+        .contextMenu {
+            MarkReadMenuItem(store: store, row: row)
+            if row.stage == .resolved {
+                Button(L("Reabrir")) { store.apply(.reopen, to: row) }
+            } else if row.activity == nil && row.session.hasAssistantMessage {
+                Button(L("Fechar")) { store.apply(.resolve, to: row) }
+            }
+        }
         .onHover { hovering in
             if hovering { hoveredID = row.id }
             else if hoveredID == row.id { hoveredID = nil }
