@@ -125,7 +125,7 @@ struct ShelfView: View {
     }
 
     private var readIssue: String? {
-        if !store.errors.isEmpty { return warning }
+        if let warning = store.readWarning { return warning }
         return store.saveError ? L("Erro ao ler decisões") : nil
     }
 
@@ -436,7 +436,7 @@ struct ShelfView: View {
                 }
                 Spacer(minLength: 4)
                 if store.saveError { Text(L("Erro ao ler decisões")).foregroundStyle(.orange) }
-                else if !store.errors.isEmpty { Text(warning).foregroundStyle(.orange) }
+                else if let warning = store.readWarning { Text(warning).foregroundStyle(.orange).lineLimit(1).help(warning) }
                 else if store.showResolved { Text(L("Incluindo fechadas")) }
             }.font(.system(size: 11, weight: .medium)).foregroundStyle(quiet).padding(.horizontal, 2)
             Text(store.notice ?? preview(row)).lineLimit(2).multilineTextAlignment(.leading)
@@ -518,14 +518,13 @@ struct ShelfView: View {
         }
     }
 
-    private var warning: String { L("Falha na leitura de %@", store.errors.map(\.name).joined(separator: L(" e "))) }
     private var empty: some View {
         VStack(spacing: 10) {
             Image(systemName: store.loading ? "hourglass" : "checkmark.circle")
                 .font(.system(size: 26)).foregroundStyle(quiet)
             Text(store.loading ? L("Buscando sessões locais…") : L("Nenhuma sessão nesta seleção."))
                 .font(.system(size: 14, weight: .medium))
-            if !store.errors.isEmpty { Text(warning).foregroundStyle(.orange) }
+            if let warning = store.readWarning { Text(warning).foregroundStyle(.orange) }
             else if store.saveError { Text(L("Não foi possível ler as decisões locais.")).foregroundStyle(.orange) }
             else { Text(L("Período de %d horas · Claude Code e Codex", store.hours)).foregroundStyle(quiet) }
             if !store.loading {

@@ -307,7 +307,12 @@ private func checkMenuPresentation() throws {
     scan(sample("Notes", .running, at: 12, personal: true), at: 12)
     scan(sample("Notes", .waiting, at: 14, personal: true), at: 14)
     store.presentationMode = .menuBarOnly
-    scan(sample("Notes", .running, at: 16, personal: true), at: 16, errors: [.codex])
+    let cached = sample("Notes", .running, at: 16, personal: true)
+    scan(cached, at: 16, errors: [.codex])
+    precondition(store.readWarning == L("Dados de %@ podem estar desatualizados. Tentando novamente…", "Codex"))
+    scan(cached, at: 17)
+    precondition(store.readWarning == nil)
+    scan(cached, at: 17, errors: [.codex])
     scan(sample("Notes", .waiting, at: 18, personal: true), at: 18)
     precondition(alerted == [waiting.id])
     let alreadyWaiting = sample("Older", .waiting, at: -3600)

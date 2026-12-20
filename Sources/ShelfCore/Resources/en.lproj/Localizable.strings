@@ -70,6 +70,7 @@
 "O agente encontrou um erro. Abra a sessão para conferir." = "The agent encountered an error. Open the session for details.";
 "Sem mensagem disponível para prévia." = "No message to preview.";
 "Falha na leitura de %@" = "Couldn’t read data from %@";
+"Dados de %@ podem estar desatualizados. Tentando novamente…" = "%@ sessions may be out of date. Retrying…";
 " e " = " and ";
 "Buscando sessões locais…" = "Finding local sessions…";
 "Nenhuma sessão nesta seleção." = "No sessions match this selection.";

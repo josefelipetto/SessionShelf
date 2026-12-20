@@ -92,9 +92,7 @@ struct MenuSessionsView: View {
 
     private static func feedbackText(_ store: Store) -> String? {
         if let notice = store.notice { return notice }
-        if !store.errors.isEmpty {
-            return L("Falha na leitura de %@", store.errors.map(\.name).joined(separator: L(" e ")))
-        }
+        if let warning = store.readWarning { return warning }
         return store.saveError ? L("Não foi possível ler as decisões locais.") : nil
     }
 

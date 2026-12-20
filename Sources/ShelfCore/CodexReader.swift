@@ -11,6 +11,15 @@ public final class CodexReader {
     }
 
     public func read(since: Date, retaining: Set<String>) throws -> [Session] {
+        do {
+            return try readSnapshot(since: since, retaining: retaining)
+        } catch let failure as Database.Failure where failure.code == SQLITE_CANTOPEN || failure.code == SQLITE_BUSY {
+            // Codex can open or close either WAL between discovery and the first query.
+            return try readSnapshot(since: since, retaining: retaining)
+        }
+    }
+
+    private func readSnapshot(since: Date, retaining: Set<String>) throws -> [Session] {
         guard let state = try Database(base.appendingPathComponent("state_5.sqlite")) else { return [] }
         let history = try Database(base.appendingPathComponent("thread_history_1.sqlite"))
         // Keep turn and item reads on one consistent, read-only WAL snapshot.
@@ -57,6 +66,8 @@ public final class CodexReader {
             }
             sessions.append(session)
         }
+        try state.validateSnapshot()
+        try history?.validateSnapshot()
         let present = Set(sessions.map(\.externalID))
         tails = tails.filter { present.contains($0.key) }
         return sessions
@@ -277,11 +288,52 @@ public final class CodexReader {
 
 private final class Database {
     private let handle: OpaquePointer
+    private let file: URL
+    private let checkpoint: Checkpoint?
+
+    // After a clean shutdown macOS SQLite can refuse a read-only WAL database
+    // whose -wal and -shm files have been removed. Only use the main file alone
+    // while it stays unchanged and no journal or WAL is present.
+    private struct Checkpoint: Equatable {
+        let device: dev_t
+        let inode: ino_t
+        let size: off_t
+        let modified: Int
+        let nanoseconds: Int
+
+        init?(_ file: URL) {
+            let path = file.path
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+            device = info.st_dev
+            inode = info.st_ino
+            size = info.st_size
+            modified = info.st_mtimespec.tv_sec
+            nanoseconds = info.st_mtimespec.tv_nsec
+            for suffix in ["-wal", "-shm", "-journal"] {
+                guard lstat(path + suffix, &info) == -1, errno == ENOENT else { return nil }
+            }
+            // SQLite header bytes 18 and 19 are both 2 for WAL databases.
+            // Leave rollback-journal databases on SQLite's normal locking path.
+            guard let source = try? FileHandle(forReadingFrom: file) else { return nil }
+            defer { try? source.close() }
+            guard let header = try? source.read(upToCount: 20), header.count == 20,
+                  header[18] == 2, header[19] == 2 else { return nil }
+        }
+    }
 
     init?(_ file: URL) throws {
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        self.file = file
+        checkpoint = Checkpoint(file)
+        var filename = file.path
+        var flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
+        if checkpoint != nil {
+            filename = file.absoluteString + "?immutable=1"
+            flags |= SQLITE_OPEN_URI
+        }
         var connection: OpaquePointer?
-        let result = sqlite3_open_v2(file.path, &connection, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil)
+        let result = sqlite3_open_v2(filename, &connection, flags, nil)
         guard result == SQLITE_OK, let connection else {
             sqlite3_close(connection)
             throw Failure(code: result)
@@ -291,6 +343,12 @@ private final class Database {
     }
 
     deinit { sqlite3_close(handle) }
+
+    func validateSnapshot() throws {
+        if let checkpoint, Checkpoint(file) != checkpoint {
+            throw Failure(code: SQLITE_BUSY)
+        }
+    }
 
     func query(_ sql: String, _ arguments: [String] = []) throws -> [[String]] {
         var statement: OpaquePointer?
@@ -315,7 +373,7 @@ private final class Database {
         }
     }
 
-    private struct Failure: LocalizedError {
+    struct Failure: LocalizedError {
         let code: Int32
         var errorDescription: String? { L("Não foi possível ler as sessões do Codex (SQLite %d).", code) }
     }

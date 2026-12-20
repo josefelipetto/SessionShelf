@@ -166,6 +166,14 @@ final class Store: ObservableObject {
     var pages: Int { max(1, (rows.count + pageSize - 1) / pageSize) }
     var cards: [Row] { Array(rows.dropFirst(page * pageSize).prefix(pageSize)) }
     var saveError: Bool { !maySave }
+    var readWarning: String? {
+        guard !errors.isEmpty else { return nil }
+        let names = errors.map(\.name).joined(separator: L(" e "))
+        if items.contains(where: { errors.contains($0.provider) }) {
+            return L("Dados de %@ podem estar desatualizados. Tentando novamente…", names)
+        }
+        return L("Falha na leitura de %@", names)
+    }
 
     init(demo: Bool = false, defaults: UserDefaults = .standard,
          stateURL: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

@@ -3,19 +3,23 @@ import ShelfCore
 import SQLite3
 
 func testCodexReader() throws {
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("Codex ?# " + UUID().uuidString)
     let folder = home.appendingPathComponent(".codex")
     let sessions = folder.appendingPathComponent("sessions")
     try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: home) }
 
-    func write(_ database: String, _ sql: String) throws {
+    func write(_ database: String, _ sql: String, whileOpen: () throws -> Void = {}) throws {
         var db: OpaquePointer?
         let code = sqlite3_open(folder.appendingPathComponent(database).path, &db)
         defer { sqlite3_close(db) }
         try check(code == SQLITE_OK, "Falha ao abrir o banco de teste do Codex")
         let result = sqlite3_exec(db, sql, nil, nil, nil)
         try check(result == SQLITE_OK, "Falha na fixture do Codex: " + String(cString: sqlite3_errmsg(db)))
+        // Mirror a writer that removes its WAL at close, regardless of the macOS default.
+        var persistWAL: Int32 = 0
+        sqlite3_file_control(db, "main", SQLITE_FCNTL_PERSIST_WAL, &persistWAL)
+        try whileOpen()
     }
     let state = "state_5.sqlite", history = "thread_history_1.sqlite"
     let reader = CodexReader(home: home)
@@ -200,4 +204,50 @@ func testCodexReader() throws {
     try FileManager.default.moveItem(at: markers, to: moved)
     try FileManager.default.createSymbolicLink(at: markers, withDestinationURL: moved)
     try check(gui.terminalFocusCandidate == nil, "Ignorar diretório de marcadores redirecionado")
+
+    // Codex closes the two databases independently. A clean shutdown removes both sidecars.
+    func checkClosed(_ database: String, line: Int = #line) throws {
+        for suffix in ["-wal", "-shm"] {
+            let path = folder.appendingPathComponent(database + suffix).path
+            try check(!FileManager.default.fileExists(atPath: path), "Arquivo auxiliar inesperado: \(database)\(suffix) (linha \(line))")
+        }
+    }
+    for database in [state, history] {
+        try write(database, "PRAGMA journal_mode=WAL;")
+        try checkClosed(database)
+    }
+    let closed = try read()
+    try check(closed[cli]?.title == "Novo nome" && closed[cli]?.message == "Revisão da PR",
+              "Ler os bancos WAL do Codex após o fechamento")
+    try checkClosed(state)
+    try checkClosed(history)
+
+    try write(state, """
+        PRAGMA wal_autocheckpoint=0;
+        UPDATE threads SET name='Título no WAL' WHERE id='\(cli)';
+        """) {
+        let mixed = try read()
+        try check(mixed[cli]?.title == "Título no WAL" && mixed[cli]?.message == "Revisão da PR",
+                  "Combinar índice com WAL ativo e histórico fechado")
+        try checkClosed(history)
+        try write(history, """
+            PRAGMA wal_autocheckpoint=0;
+            INSERT INTO thread_turns VALUES ('\(cli)','new',3,'completed',1700000700,1700000800,'out',NULL);
+            INSERT INTO thread_items VALUES ('\(cli)','new',1,'agentMessage','out','{"text":"Resposta no WAL"}',1700000800000);
+            """) {
+            for database in [state, history] {
+                let wal = folder.appendingPathComponent(database + "-wal")
+                let size = try wal.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                try check(size > 32, "A fixture deve conter páginas no WAL de \(database)")
+            }
+            let active = try read()
+            try check(active[cli]?.title == "Título no WAL" && active[cli]?.message == "Resposta no WAL",
+                      "Usar as novas páginas dos dois WALs ativos")
+        }
+    }
+    try checkClosed(state)
+    try checkClosed(history)
+    let checkpointed = try read()
+    try check(checkpointed[cli]?.title == "Título no WAL" && checkpointed[cli]?.message == "Resposta no WAL",
+              "Manter os dados novos após o checkpoint e o fechamento do Codex")
 }

@@ -70,6 +70,7 @@
 "O agente encontrou um erro. Abra a sessão para conferir." = "O agente encontrou um erro. Abra a sessão para conferir.";
 "Sem mensagem disponível para prévia." = "Sem mensagem disponível para prévia.";
 "Falha na leitura de %@" = "Falha na leitura de %@";
+"Dados de %@ podem estar desatualizados. Tentando novamente…" = "Dados de %@ podem estar desatualizados. Tentando novamente…";
 " e " = " e ";
 "Buscando sessões locais…" = "Buscando sessões locais…";
 "Nenhuma sessão nesta seleção." = "Nenhuma sessão nesta seleção.";
