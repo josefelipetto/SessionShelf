@@ -35,7 +35,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             statusPopover = StatusShelfPopover(store: store, anchor: button, canPresent: { [weak self] in
                 guard let self else { return false }
                 return !self.handlingMenu && self.menuDepth == 0 && NSApp.modalWindow == nil
-            }, showOptions: { [weak self] in self?.showOptions(fromShelf: false) })
+            }, showOptions: { [weak self] in
+                // Finish the gear's button action before entering the menu's tracking loop.
+                DispatchQueue.main.async { self?.showOptions(fromShelf: false) }
+            })
         }
         store.presentationChanged = { [weak self] in self?.updatePresentation() }
         store.notifyWaiting = { [weak self] row in self?.statusPopover?.showAttention(row) }
@@ -286,15 +289,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showOptions(fromShelf: Bool) {
-        let menu = makeOptionsMenu()
+        guard !handlingMenu else { return }
         handlingMenu = true
-        statusPopover?.close()
         hoverJob?.cancel()
+        // Closing the key popover first can deactivate the app and immediately
+        // dismiss the menu. Keep it alive until AppKit finishes tracking.
+        let menu = makeOptionsMenu()
         if fromShelf {
             menu.popUp(positioning: nil, at: NSPoint(x: panel.frame.maxX - 190, y: panel.frame.maxY - 32), in: nil)
         } else if let button = item.button {
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY - 4), in: button)
         }
+        statusPopover?.close()
         handlingMenu = false
         if !inside() { hover(false) }
     }
