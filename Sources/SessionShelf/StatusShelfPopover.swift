@@ -12,6 +12,8 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private var hoverJob: DispatchWorkItem?
     private var dismissJob: DispatchWorkItem?
+    private var retryJob: DispatchWorkItem?
+    private var pendingAlerts: [String] = []
     private var overButton = false
     private var overContent = false
     private var staysOpen = false
@@ -79,18 +81,73 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
     }
 
     func showAttention(_ row: Row) {
-        guard store.menuBarAlertsEnabled, !isShown, !overButton, row.stage == .waiting,
-              let anchor, let window = anchor.window, window.isVisible, let screen = window.screen else { return }
-        // An auto-hidden menu bar parks the status item offscreen. AppKit would
-        // place an unanchored alert at the edge of the desktop in that case.
-        let frame = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-        guard screen.frame.contains(NSPoint(x: frame.midX, y: frame.midY)) else { return }
-        show(attentionID: row.id, staysOpen: false)
-        if isShown { scheduleDismissal(after: 5) }
+        guard alertsEnabled, row.stage == .waiting, row.id != attentionID,
+              !pendingAlerts.contains(row.id) else { return }
+        pendingAlerts.append(row.id)
+        presentNextAlert()
     }
 
-    private func show(attentionID: String?, staysOpen: Bool) {
-        guard store.presentationMode == .menuBarOnly, canPresent(), let anchor, anchor.window != nil else { return }
+    private var alertsEnabled: Bool {
+        store.presentationMode == .menuBarOnly && store.menuBarAlertsEnabled
+    }
+
+    private var visibleAlertAnchor: NSView? {
+        guard let anchor, !anchor.isHiddenOrHasHiddenAncestor, let primary = anchor.window else { return nil }
+        func visible(_ window: NSWindow) -> Bool {
+            guard window.isVisible, let screen = window.screen else { return false }
+            let frame = window.frame
+            return screen.frame.contains(NSPoint(x: frame.midX, y: frame.midY))
+        }
+        // AppKit may park the button offscreen while its copy on another
+        // display is still visible. SessionShelf owns a single status item.
+        let pointer = NSEvent.mouseLocation
+        let primaryVisible = visible(primary)
+        if primaryVisible, primary.screen?.frame.contains(pointer) == true { return anchor }
+        let copies = NSApp.windows.filter {
+            $0 !== primary && $0.level == .statusBar && abs($0.frame.width - primary.frame.width) <= 1 && visible($0)
+        }
+        if let copy = copies.first(where: { $0.screen?.frame.contains(pointer) == true }) {
+            return copy.contentView
+        }
+        return primaryVisible ? anchor : copies.first?.contentView
+    }
+
+    private func presentNextAlert() {
+        guard !pendingAlerts.isEmpty, !isShown, retryJob == nil, alertsEnabled else { return }
+        // A failed scan retains cached rows. Wait for fresh data from that
+        // provider without holding up requests from the other one.
+        let ready = Set(store.menuRows.lazy.filter {
+            $0.stage == .waiting && !self.store.errors.contains($0.session.provider)
+        }.map(\.id))
+        guard !overButton, canPresent(), let view = visibleAlertAnchor,
+              let id = pendingAlerts.first(where: ready.contains) else {
+            // Visibility can change without a new session update.
+            scheduleNextAlert(after: 1)
+            return
+        }
+        show(attentionID: id, staysOpen: false, relativeTo: view)
+        guard isShown else {
+            attentionID = nil
+            scheduleNextAlert(after: 1)
+            return
+        }
+        pendingAlerts.removeAll { $0 == id }
+        scheduleDismissal(after: 5)
+    }
+
+    private func scheduleNextAlert(after delay: TimeInterval) {
+        guard !pendingAlerts.isEmpty, retryJob == nil else { return }
+        let job = DispatchWorkItem { [weak self] in
+            self?.retryJob = nil
+            self?.presentNextAlert()
+        }
+        retryJob = job
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: job)
+    }
+
+    private func show(attentionID: String?, staysOpen: Bool, relativeTo view: NSView? = nil) {
+        guard store.presentationMode == .menuBarOnly, canPresent(),
+              let anchor = view ?? self.anchor, anchor.window != nil else { return }
         hoverJob?.cancel()
         dismissJob?.cancel()
         self.staysOpen = staysOpen
@@ -118,14 +175,26 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         staysOpen = true
         dismissJob?.cancel()
         store.open(row) { [weak self] opened in
-            if opened { self?.close() }
-            else { self?.update() }
+            if opened {
+                self?.pendingAlerts.removeAll { $0 == row.id }
+                self?.close()
+            } else { self?.update() }
         }
     }
 
     func update() {
+        if !alertsEnabled {
+            pendingAlerts.removeAll()
+            retryJob?.cancel()
+            retryJob = nil
+        } else if !pendingAlerts.isEmpty {
+            // Drop requests answered or closed before their turn to appear.
+            let waiting = Set(store.menuRows.filter { $0.stage == .waiting }.map(\.id))
+            pendingAlerts.removeAll { !waiting.contains($0) }
+        }
         guard isShown else { return }
-        if let attentionID, !store.menuRows.contains(where: { $0.id == attentionID && $0.stage == .waiting }) {
+        guard store.presentationMode == .menuBarOnly else { close(); return }
+        if let attentionID, !alertsEnabled || !store.menuRows.contains(where: { $0.id == attentionID && $0.stage == .waiting }) {
             close()
             return
         }
@@ -139,7 +208,7 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
     func scheduleHoverDismissal() {
         guard isShown, !overButton, !overContent, !staysOpen else { return }
         // A brief gap lets the pointer cross the menu bar and the popover arrow.
-        scheduleDismissal(after: 0.45)
+        scheduleDismissal(after: attentionID == nil ? 0.45 : 5)
     }
 
     private func scheduleDismissal(after delay: TimeInterval) {
@@ -166,5 +235,7 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         overContent = false
         if returnFocusOnClose && NSApp.isActive { NSApp.deactivate() }
         returnFocusOnClose = false
+        // Let AppKit finish closing the old popover before reusing it.
+        scheduleNextAlert(after: 0.2)
     }
 }

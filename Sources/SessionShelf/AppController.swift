@@ -118,11 +118,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updatePresentation() {
         hoverJob?.cancel()
         overCompactControl = false
-        let dismissAlert = !store.menuBarAlertsEnabled && statusPopover?.attentionID != nil
-        if store.presentationMode == .floating || dismissAlert {
-            statusPopover?.close()
-        }
-        updateStatusButton()
+        badge()
         placePanel()
     }
 

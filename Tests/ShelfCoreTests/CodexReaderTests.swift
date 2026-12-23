@@ -91,9 +91,17 @@ func testCodexReader() throws {
               first[legacy]?.message == "Posso testar?", "Aprovação no terminal")
     try check(first[failed]?.status == .failed && first[failed]?.message == "Parou" &&
               first[stopped]?.status == .idle, "Separar falhas de interrupções")
+    try write(history, """
+        WITH RECURSIVE comments(n) AS (SELECT 4 UNION ALL SELECT n+1 FROM comments WHERE n < 27)
+        INSERT INTO thread_items SELECT '\(desktop)','b',n,'agentMessage','progress-' || n,
+            '{"phase":"commentary","text":"Atualização"}',1700000201000+n FROM comments;
+        """)
+    let busy = try read()
+    try check(busy[desktop]?.status == .waiting && busy[desktop]?.revision == first[desktop]?.revision,
+              "Muitos comentários de progresso não ocultam a pergunta pendente")
     try write(state, "UPDATE threads SET updated_at = 1700000700, name = 'Novo nome' WHERE id = '\(cli)';")
     try write(history, """
-        INSERT INTO thread_items VALUES ('\(desktop)','b',4,'userMessage','reply','{"content":[{"type":"text","text":"Opção B"}]}',1700000210000);
+        INSERT INTO thread_items VALUES ('\(desktop)','b',28,'userMessage','reply','{"content":[{"type":"text","text":"Opção B"}]}',1700000210000);
         """)
     log += """
 
@@ -107,6 +115,14 @@ func testCodexReader() throws {
     try check(after.count == 6 && after[old]?.status == .idle, "Reter sessão antiga somente quando solicitado")
     try check(after[desktop]?.status == .running && after[desktop]?.message == "Opção B",
               "Resposta do usuário deve liberar a pergunta anterior")
+    try write(history, """
+        WITH RECURSIVE comments(n) AS (SELECT 29 UNION ALL SELECT n+1 FROM comments WHERE n < 52)
+        INSERT INTO thread_items SELECT '\(desktop)','b',n,'agentMessage','progress-' || n,
+            '{"phase":"commentary","text":"Em andamento"}',1700000210000+n FROM comments;
+        """)
+    let busyAfterReply = try read()
+    try check(busyAfterReply[desktop]?.status == .running && busyAfterReply[desktop]?.message == "Em andamento",
+              "Comentários posteriores à resposta não reativam a pergunta antiga")
     try check(after[legacy]?.status == .review && after[legacy]?.message == "Ok!", "Última linha parcial na CLI")
     try check(after[cli]?.revision == first[cli]?.revision && after[cli]?.updatedAt == first[cli]?.updatedAt,
               "Alteração de metadados não deve reabrir a revisão")
@@ -172,6 +188,24 @@ func testCodexReader() throws {
         {"timestamp":"2023-11-14T22:27:00Z","type":"response_item","payload":{"type":"reasoning"}}
         """)
     try check(aborted?.status == .idle, "Interrupção da CLI encerra o processamento")
+
+    let asyncRequest = try appendAndRead(#"""
+        {"timestamp":"2023-11-14T22:28:00Z","type":"event_msg","payload":{"type":"task_started","turn_id":"async"}}
+        {"timestamp":"2023-11-14T22:28:01Z","type":"response_item","payload":{"type":"function_call","name":"request_user_input_async","arguments":"{\"questions\":[{\"title\":\"Qual opção?\"}]}","call_id":"async1"}}
+        {"timestamp":"2023-11-14T22:28:02Z","type":"response_item","payload":{"type":"function_call_output","call_id":"async1","output":"{\"accepted\":true}"}}
+        """#)
+    try check(asyncRequest?.status == .waiting && asyncRequest?.message == "Qual opção?",
+              "Entrega da pergunta assíncrona não equivale a resposta do usuário")
+    let asyncReply = try appendAndRead("""
+        {"timestamp":"2023-11-14T22:28:03Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"text":"A"}]}}}
+        {"timestamp":"2023-11-14T22:28:04Z","type":"event_msg","payload":{"type":"agent_message","message":"Outra alternativa?"}}
+        """)
+    try check(asyncReply?.status == .running, "Após a resposta, uma interrogação comum não gera alerta")
+    let rejected = try appendAndRead(#"""
+        {"timestamp":"2023-11-14T22:28:05Z","type":"response_item","payload":{"type":"function_call","name":"request_user_input_async","arguments":"{\"questions\":[{\"title\":\"Outra?\"}]}","call_id":"async2"}}
+        {"timestamp":"2023-11-14T22:28:06Z","type":"response_item","payload":{"type":"function_call_output","call_id":"async2","output":"{\"accepted\":false}"}}
+        """#)
+    try check(rejected?.status == .running, "Pergunta recusada pelo aplicativo não fica pendente")
 
     guard let gui = first[desktop], let terminal = first[cli] else {
         throw CheckFailure(description: "Sessões necessárias para testar o foco")

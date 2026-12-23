@@ -115,6 +115,39 @@ func testClaudeReader() throws {
     try check(rows.first?.status == .review && rows.first?.message == "Resultado final",
               "Claude • turnos em processamento passam para revisão após resposta final")
     try fm.removeItem(at: live)
+    let ask: Object = ["type": "tool_use", "name": "AskUserQuestion", "input": ["questions": [["question": "Cor?"]]]]
+    let question: Object = ["type": "assistant", "uuid": "ask", "timestamp": ms + 1500, "message": ["content": [ask]]]
+    var promptDoc = doc
+    try transcript([question], log)
+    rows = try snapshot()
+    try check(rows.first?.status == .idle, "Claude • não reabrir pergunta de outro UUID sem processo ativo")
+    promptDoc["lastAssistantUuid"] = "ask"
+    try store(promptDoc, metadata)
+    rows = try snapshot()
+    try check(rows.first?.status == .waiting && rows.first?.message == "Cor?",
+              "Claude • pergunta atual do Desktop antes de aparecer o registro do processo")
+    promptDoc["postTurnSummary"] = ["summarizes_uuid": "ask", "asks_user": false] as Object
+    try store(promptDoc, metadata)
+    rows = try snapshot()
+    try check(rows.first?.status == .idle, "Claude • respeitar o resumo atual que descarta o pedido de resposta")
+    promptDoc["postTurnSummary"] = nil
+    promptDoc["latestUserFrameAt"] = ms + 1600
+    try store(promptDoc, metadata)
+    rows = try snapshot()
+    try check(rows.first?.status == .idle, "Claude • pergunta do Desktop já respondida sem registro de processo")
+    let plan: Object = ["type": "assistant", "uuid": "plan", "timestamp": ms + 1700,
+                        "message": ["content": [["type": "tool_use", "name": "ExitPlanMode"]]]]
+    promptDoc["lastAssistantUuid"] = "plan"
+    try store(promptDoc, metadata)
+    try transcript([plan], log)
+    rows = try snapshot()
+    try check(rows.first?.status == .waiting && rows.first?.message == L("Aguardando aprovação do plano"),
+              "Claude • aprovação de plano atual do Desktop sem registro de processo")
+    try transcript([plan, ["type": "user", "timestamp": ms + 1800,
+                           "message": ["content": [["type": "tool_result"]]]]], log)
+    rows = try snapshot()
+    try check(rows.first?.status == .idle, "Claude • resultado da ferramenta encerra a espera pela aprovação")
+    try transcript([finished], log)
     doc["postTurnSummary"] = ["summarizes_uuid": "answer-1", "status_category": "blocked",
                               "asks_user": true, "needs_action": "Qual escopo?"] as Object
     try store(doc, metadata)
@@ -174,7 +207,6 @@ func testClaudeReader() throws {
     rows = try snapshot()
     try check(rows.count == 1 && rows[0].externalID == terminalID && rows[0].terminal?.pid == pid &&
               rows[0].status == .running, "Claude • CLI interativa inclui PID e exclui SDK e tarefas de fundo")
-    let ask: Object = ["type": "tool_use", "name": "AskUserQuestion", "input": ["questions": [["question": "Cor?"]]]]
     try transcript([["type": "assistant", "entrypoint": "cli", "timestamp": ms, "uuid": "ask",
                      "message": ["content": [ask]]]], terminalLog)
     rows = try snapshot()
@@ -193,6 +225,8 @@ func testClaudeReader() throws {
     rows = try snapshot()
     try check(rows.first?.status == .idle, "Claude • terminal em pausa não continua processando")
     try fm.removeItem(at: terminal)
+    rows = try snapshot()
+    try check(rows.first?.status == .idle, "Claude • pergunta antiga da CLI encerrada não volta a pedir resposta")
     newAnswer["timestamp"] = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: now))
     newAnswer["entrypoint"] = "cli"
     newAnswer["cwd"] = "/tmp/example"

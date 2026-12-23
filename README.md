@@ -35,7 +35,9 @@ Opening a session by clicking its title clears the blue dot and keeps the card i
   <img src="docs/menu-counters-light.png" width="117" alt="Menu bar showing one question, one unread session and two running agents.">
 </picture>
 
-When a session starts waiting for your reply, a brief alert under the icon lets you jump straight to it. Alerts appear while the menu bar is visible. You can turn them off in the same options menu. To bring the shelf back to its saved position, choose **Presentation → Floating Shelf**.
+When an agent asks for a reply or approval, a brief alert appears under the icon. Click it to open that session. If the menu bar is hidden or another menu is open, the alerts wait and appear one at a time. SessionShelf skips requests you’ve already answered. Unread results only update the blue counter.
+
+You can turn alerts off in the same options menu. To bring the shelf back to its saved position, choose **Presentation → Floating Shelf**.
 
 <img src="docs/menu-bar-en.png" width="340" alt="The menu bar list shows four fictional Claude Code and Codex sessions, each with its current status.">
 

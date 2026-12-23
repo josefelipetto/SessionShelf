@@ -35,7 +35,9 @@ Abrir a conversa pelo título tira o ponto azul e mantém o cartão na fila para
   <img src="docs/menu-counters-light.png" width="117" alt="Uma pergunta, uma sessão não lida e duas em execução na barra de menus.">
 </picture>
 
-Quando uma sessão passa a aguardar sua resposta, aparece um aviso breve abaixo do ícone. Um clique leva direto à sessão. Os avisos aparecem enquanto a barra de menus está visível. Você pode desativá-los no mesmo menu de opções. Para trazer a faixa de volta à posição salva, escolha **Exibição → Faixa flutuante**.
+Quando um agente pede uma resposta ou aprovação, aparece um aviso breve abaixo do ícone. Clique nele para abrir a sessão. Se a barra estiver oculta ou outro menu estiver aberto, os avisos aguardam e aparecem um de cada vez. O SessionShelf ignora os pedidos que você já respondeu. Resultados não lidos só atualizam o contador azul.
+
+Você pode desativar os avisos no mesmo menu de opções. Para trazer a faixa de volta à posição salva, escolha **Exibição → Faixa flutuante**.
 
 <img src="docs/menu-bar-pt.png" width="340" alt="A lista da barra de menus mostra quatro sessões fictícias do Claude Code e do Codex, cada uma com seu estado.">
 

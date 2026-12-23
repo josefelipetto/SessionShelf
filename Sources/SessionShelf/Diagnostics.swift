@@ -53,6 +53,7 @@ func renderDemo(to folder: URL) throws {
     try checkPageSizePreference()
     try checkManualSorting()
     try checkMenuPresentation()
+    checkWaitingAlerts()
     try checkActivityCounters()
     checkFolderFilters()
     let store = Store(demo: true)
@@ -307,6 +308,8 @@ private func checkMenuPresentation() throws {
     scan(sample("Notes", .running, at: 12, personal: true), at: 12)
     scan(sample("Notes", .waiting, at: 14, personal: true), at: 14)
     store.presentationMode = .menuBarOnly
+    precondition(alerted == [waiting.id])
+    alerted.removeAll()
     let cached = sample("Notes", .running, at: 16, personal: true)
     scan(cached, at: 16, errors: [.codex])
     precondition(store.readWarning == L("Dados de %@ podem estar desatualizados. Tentando novamente…", "Codex"))
@@ -325,6 +328,53 @@ private func checkMenuPresentation() throws {
     store.receive(withNew, at: baseline.addingTimeInterval(24))
     precondition(alerted == [waiting.id, newlyWaiting.id])
     print("OK · Modos de exibição, lista global, preferências e alertas de novas respostas")
+}
+
+@MainActor
+private func checkWaitingAlerts() {
+    let store = Store(demo: true)
+    store.presentationMode = .menuBarOnly
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    func sample(_ provider: Provider, _ id: String, _ status: SessionStatus, _ tick: Int) -> Session {
+        Session(provider: provider, externalID: id, title: id, directory: "/Work", message: "Example",
+                status: status, updatedAt: start.addingTimeInterval(Double(tick)), revision: String(tick))
+    }
+    func scan(_ tick: Int, _ sessions: [Session], errors: [Provider] = []) {
+        store.receive(Scan(sessions: sessions, errors: errors), at: start.addingTimeInterval(Double(tick)))
+    }
+    var alerts: [String] = []
+    store.notifyWaiting = { alerts.append($0.id) }
+    let running = sample(.claude, "A", .running, 0)
+    let existing = sample(.codex, "B", .waiting, 2)
+    scan(0, [running], errors: [.codex])
+    scan(2, [running, existing])  // Codex's first successful read.
+    scan(4, [running, existing])  // Unchanged rows still advance the baseline.
+    precondition(alerts.isEmpty)
+
+    let first = sample(.claude, "A", .waiting, 6)
+    scan(6, [first, existing], errors: [.codex])
+    scan(8, [first, existing], errors: [.codex])
+    precondition(alerts == [first.id])
+    alerts.removeAll()
+
+    let old = sample(.codex, "Old", .waiting, 3)
+    let duringFailure = sample(.codex, "C", .waiting, 5)
+    let another = sample(.codex, "D", .waiting, 9)
+    let unread = sample(.claude, "E", .review, 10)
+    let recovered = [first, existing, old, duringFailure, another, unread]
+    scan(10, recovered)
+    precondition(store.menuCounts.unread == 1)
+    precondition(alerts.sorted() == [duringFailure.id, another.id].sorted())
+    alerts.removeAll()
+    scan(12, Array(recovered.reversed()))
+    scan(14, [first, existing, old, sample(.codex, "C", .waiting, 14), another, unread])
+    precondition(alerts.isEmpty)
+
+    store.hours = 72
+    scan(16, [sample(.claude, "E", .waiting, 16)], errors: [.codex])
+    scan(18, [sample(.claude, "E", .waiting, 16), sample(.codex, "F", .waiting, 18)])
+    precondition(alerts.isEmpty)
+    print("OK · Alertas simultâneos, recuperação por provedor e mudança de período")
 }
 
 @MainActor

@@ -89,7 +89,7 @@ final class Store: ObservableObject {
     @Published var hours = 24 {
         didSet {
             guard hours != oldValue else { return }
-            scannedProviders.removeAll()
+            alertBaselines.removeAll()
             if !demo { defaults.set(hours, forKey: "hours"); refresh() }
         }
     }
@@ -123,9 +123,11 @@ final class Store: ObservableObject {
     private var state = QueueState()
     private var items = [Session]()
     private var scanner = Scanner()
-    private var scannedProviders = Set<Provider>()
-    private var waitingIDs = Set<String>()
-    private var previousScanTime = Date.distantPast
+    private struct AlertBaseline {
+        let time: Date
+        var statusByID = [String: SessionStatus]()
+    }
+    private var alertBaselines = [Provider: AlertBaseline]()
     private var polling = false
     private var timer: Timer?
     private let worker = DispatchQueue(label: "SessionShelf.scan", qos: .utility)
@@ -255,29 +257,42 @@ final class Store: ObservableObject {
     func receive(_ scan: Scan, at scanTime: Date = Date()) {
         if loading { loading = false }
         if errors != scan.errors { errors = scan.errors }
-        let successful = Set(Provider.allCases).subtracting(scan.errors)
-        let comparable = scannedProviders.intersection(successful)
-        scannedProviders = successful
-        let previousTime = previousScanTime
-        previousScanTime = scanTime
-        guard items != scan.sessions else { return }
-        let knownIDs = Set(items.map(\.id))
-        items = scan.sessions
-        if sort == .manual {
-            let all = state.rows(items, showResolved: true, sort: .manual, rules: folderRules)
-            _ = rememberManualOrder(all)
+        let newlyWaiting = updateAlertBaselines(scan, at: scanTime)
+        if items != scan.sessions {
+            items = scan.sessions
+            if sort == .manual {
+                let all = state.rows(items, showResolved: true, sort: .manual, rules: folderRules)
+                _ = rememberManualOrder(all)
+            }
+            rebuild()
         }
-        let all = rebuild()
-        let wasWaiting = waitingIDs
-        waitingIDs = Set(all.filter { $0.session.status == .waiting }.map(\.id))
-        guard presentationMode == .menuBarOnly, menuBarAlertsEnabled else { return }
-        // Source timestamps can be rounded to seconds. A newly discovered old
-        // session (for example a retained favorite) is not a fresh request.
-        let earliest = Date(timeIntervalSince1970: floor(previousTime.timeIntervalSince1970))
-        if let row = menuRows.first(where: {
-            $0.stage == .waiting && comparable.contains($0.session.provider) &&
-            !wasWaiting.contains($0.id) && (knownIDs.contains($0.id) || $0.session.updatedAt >= earliest)
-        }) { notifyWaiting(row) }
+        guard presentationMode == .menuBarOnly, menuBarAlertsEnabled, !newlyWaiting.isEmpty else { return }
+        for row in menuRows where row.stage == .waiting && newlyWaiting.contains(row.id) {
+            notifyWaiting(row)
+        }
+    }
+
+    // A failed read only returns cached rows. Keep each provider's last good
+    // snapshot, including the time of an unchanged scan, until its next success.
+    private func updateAlertBaselines(_ scan: Scan, at time: Date) -> Set<String> {
+        var newlyWaiting = Set<String>()
+        for provider in Provider.allCases where !scan.errors.contains(provider) {
+            let previous = alertBaselines[provider]
+            // Some sources round timestamps to seconds.
+            var current = AlertBaseline(time: Date(timeIntervalSince1970: floor(time.timeIntervalSince1970)))
+            for session in scan.sessions where session.provider == provider {
+                current.statusByID[session.id] = session.status
+                guard session.status == .waiting, let previous else { continue }
+                if let status = previous.statusByID[session.id] {
+                    if status != .waiting { newlyWaiting.insert(session.id) }
+                } else if session.updatedAt >= previous.time {
+                    // An older session newly included in the list isn't a fresh request.
+                    newlyWaiting.insert(session.id)
+                }
+            }
+            alertBaselines[provider] = current
+        }
+        return newlyWaiting
     }
 
     func setSort(_ newSort: ShelfSort) {
@@ -304,8 +319,7 @@ final class Store: ObservableObject {
         rebuild()
     }
 
-    @discardableResult
-    private func rebuild() -> [Row] {
+    private func rebuild() {
         let oldSize = expanded ? expandedSize : ShelfView.compactSize(for: self)
         let all = state.rows(items, showResolved: true, rules: folderRules)
         let ungrouped = all.contains { $0.group == .other }
@@ -328,7 +342,6 @@ final class Store: ObservableObject {
         }
         updateBadge()
         if (expanded ? expandedSize : ShelfView.compactSize(for: self)) != oldSize { layoutChanged() }
-        return all
     }
 
     private func selectFirst() {

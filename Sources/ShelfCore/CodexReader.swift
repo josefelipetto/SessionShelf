@@ -130,15 +130,31 @@ public final class CodexReader {
 
         // A question may be followed by tool calls or progress updates in the same turn.
         // Only a newer user message or a final answer supersedes it.
-        let messages = try db.query("""
+        var messages = try db.query("""
             SELECT item_type, item_id, CASE
                 WHEN item_type <> 'userMessage' THEN item_json
                 WHEN json_valid(item_json) THEN substr(json_extract(item_json, '$.content[0].text'), 1, 800)
-                END
+                END, rollout_ordinal
             FROM thread_items WHERE thread_id = ? AND turn_id = ?
               AND item_type IN ('userMessage','agentMessage','requestUserInput','approvalRequest')
             ORDER BY rollout_ordinal DESC LIMIT 24
             """, [id, turn[0]])
+        if result.status == .running, messages.count == 24, let oldest = messages.last,
+           !messages.contains(where: { $0[0] == "userMessage" || $0[1] == turn[4] }) {
+            // A long stream of commentary can fill the preview. Seek back to just
+            // the previous request or boundary without loading the rest of the turn.
+            messages += try db.query("""
+                SELECT item_type, item_id, CASE WHEN item_type <> 'userMessage' THEN item_json END
+                FROM thread_items WHERE thread_id = ? AND turn_id = ? AND rollout_ordinal < ?
+                  AND item_type IN ('userMessage','agentMessage','requestUserInput','approvalRequest')
+                  AND (item_type = 'userMessage' OR item_id = ? OR CASE WHEN json_valid(item_json) THEN
+                    CASE WHEN item_type = 'agentMessage' THEN
+                      json_array_length(item_json, '$.questions') > 0 OR json_extract(item_json, '$.phase') = 'final_answer'
+                    ELSE COALESCE(json_extract(item_json, '$.status'), '') IN ('pending','inProgress','') END
+                  END)
+                ORDER BY rollout_ordinal DESC LIMIT 1
+                """, [id, turn[0], oldest[3], turn[4]])
+        }
         for row in messages {
             if row[0] == "userMessage" {
                 if result.status == .running && result.message.isEmpty { result.message = row[2] }
@@ -185,6 +201,7 @@ public final class CodexReader {
             guard let bytes = try handle.read(upToCount: limit) else { return nil }
             var result = Snapshot(date: fallback)
             var pendingID: String?
+            var asyncQuestion = false
             var activeID: String?
             var started = false
             var finished = false
@@ -244,15 +261,21 @@ public final class CodexReader {
                     pendingID = nil
                 case ("event_msg", "exec_approval_request"), ("event_msg", "apply_patch_approval_request"),
                      ("event_msg", "request_user_input"), ("event_msg", "request_permissions"),
-                     ("response_item", "function_call") where ["request_user_input", "request_permissions"].contains(payload["name"] as? String ?? ""):
+                     ("response_item", "function_call") where ["request_user_input", "request_user_input_async", "request_permissions"].contains(payload["name"] as? String ?? ""):
                     let args = Self.json(payload["arguments"] as? String ?? "")
+                    let question = Self.question(payload) ?? Self.question(args)
+                    let asynchronous = payload["name"] as? String == "request_user_input_async"
+                    if asynchronous && question == nil { continue }
+                    asyncQuestion = asynchronous
                     result.status = .waiting
-                    result.message = Self.question(payload) ?? Self.question(args) ?? payload["reason"] as? String ?? L("Aguardando aprovação")
+                    result.message = question ?? payload["reason"] as? String ?? L("Aguardando aprovação")
                     result.item = key
                     pendingID = callID
                 case ("response_item", "function_call_output") where callID != nil && callID == pendingID:
-                    result = Snapshot(date: date, status: .running, turn: turn, item: key)
                     pendingID = nil
+                    // An async tool acknowledges delivery before a human answers.
+                    if asyncQuestion, Self.json(payload["output"] as? String ?? "")["accepted"] as? Bool == true { continue }
+                    result = Snapshot(date: date, status: .running, turn: turn, item: key)
                 case ("response_item", "function_call"), ("response_item", "custom_tool_call"),
                      ("response_item", "reasoning"):
                     // Large tool results can push the turn-start event out of the bounded tail.

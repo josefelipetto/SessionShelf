@@ -181,6 +181,11 @@ public final class ClaudeReader {
             if let action = summary?.needs_action, !action.isEmpty { message = action }
         } else if summary?.status_category == "failed" {
             status = .failed
+        } else if live == nil, let doc, let event, event.status == .waiting,
+                  let uuid = event.uuid, !uuid.isEmpty, uuid == doc.lastAssistantUuid, summary?.asks_user != false {
+            // Desktop can persist the active question or plan before registering
+            // its process. Only trust the exact assistant event still on that tab.
+            status = .waiting
         } else if event?.status == .review || (event == nil && summary != nil) {
             status = .review
         } else {
