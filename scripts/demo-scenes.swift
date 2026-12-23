@@ -55,8 +55,8 @@ struct DemoScenes {
             make(2, .codex, terminal: true, title: "PR #482 · Checkout", directory: "/Work/checkout",
                  status: reviewReady ? .review : .running,
                  message: reviewReady
-                    ? localized("A retry can charge the same order twice. Add an idempotency key.",
-                                "Uma nova tentativa pode cobrar o mesmo pedido duas vezes. Adicione uma chave de idempotência.")
+                    ? localized("A retry can charge the same order twice.",
+                                "Uma nova tentativa pode cobrar o mesmo pedido duas vezes.")
                     : localized("Checking what happens when a payment request is retried.",
                                 "Verificando o que acontece quando o pagamento é solicitado de novo."),
                  minutes: reviewReady ? 0 : 3, priority: .high, tags: ["PR", localized("Payments", "Pagamentos")]),
@@ -101,6 +101,7 @@ struct DemoScenes {
                  selected: ids[0], pending: 1, running: 3)
 
         let ready = fixtures(language: language, now: now, reviewReady: true)
+        try favoriteAlertSequence(store, ready: ready.map(\.session), in: folder)
         store.loadPreview(ready.map(\.session))
         let readyStages: [Stage] = [.waiting, .review, .running, .running]
         try save("ready", ids, stages: readyStages, selected: ids[0], pending: 2, running: 2)
@@ -163,12 +164,36 @@ struct DemoScenes {
         try snapshot(store, to: folder.appendingPathComponent("wide.png"))
     }
 
-    private enum MenuState { case card, priority }
+    // Use the app's real alert callback, so a changed rule cannot silently produce
+    // a demonstration of an alert the app would never display.
+    private static func favoriteAlertSequence(_ store: Store, ready: [Session], in folder: URL) throws {
+        store.presentationMode = .menuBarOnly
+        var alerts = [String]()
+        store.notifyAttention = { alerts.append($0.id) }
+        let review = store.menuRows[1]
+        precondition(review.id == ready[1].id && !review.isFavorite && review.activity == .running)
+        try snapshot(store, to: folder.appendingPathComponent("menuWorking.png"), statusList: true)
+        try snapshot(store, to: folder.appendingPathComponent("menuStar.png"), menu: .favorite, statusList: true)
+        store.apply(.setFavorite(true), to: review)
+        precondition(store.menuRows.first?.id == review.id && store.menuRows[0].isFavorite && alerts.isEmpty)
+        try snapshot(store, to: folder.appendingPathComponent("menuStarred.png"), statusList: true)
+        store.loadPreview(ready)
+        precondition(alerts == [review.id] && store.menuRows[0].activity == .unread)
+        try snapshot(store, to: folder.appendingPathComponent("favoriteAlert.png"),
+                     statusList: true, attentionID: alerts[0])
+        precondition(store.menuRows[0].isFavorite && store.menuCounts.unread == 1)
+        try snapshot(store, to: folder.appendingPathComponent("menuUnread.png"), statusList: true)
+        store.notifyAttention = { _ in }
+        store.presentationMode = .floating
+        store.apply(.setFavorite(false), to: store.menuRows[0])
+    }
+
+    private enum MenuState { case card, priority, favorite }
 
     // Read the actual right-click menu from the shelf. Drawing its rows offscreen avoids
     // opening a menu on the user's desktop or requiring Screen Recording permission.
-    private static func contextMenu(in host: NSView, window: NSWindow) throws -> NSMenu {
-        let point = NSPoint(x: 140, y: host.bounds.height - 90)
+    private static func contextMenu(in host: NSView, window: NSWindow, y: CGFloat = 90) throws -> NSMenu {
+        let point = NSPoint(x: 140, y: host.bounds.height - y)
         guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [],
             timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         else { throw CocoaError(.coderInvalidValue) }
@@ -216,12 +241,14 @@ struct DemoScenes {
         view.layoutSubtreeIfNeeded()
     }
 
-    private static func snapshot(_ store: Store, to file: URL, menu: MenuState? = nil, statusList: Bool = false) throws {
+    private static func snapshot(_ store: Store, to file: URL, menu: MenuState? = nil,
+                                 statusList: Bool = false, attentionID: String? = nil) throws {
         let size: NSSize
         let host: NSView
         if statusList {
-            size = MenuSessionsView.size(for: store, attentionID: nil)
-            let list = MenuSessionsView(store: store, openSession: { _ in }, showOptions: {}, showAll: {})
+            size = MenuSessionsView.size(for: store, attentionID: attentionID)
+            let list = MenuSessionsView(store: store, attentionID: attentionID,
+                                        openSession: { _ in }, showOptions: {}, showAll: {})
             host = NSHostingView(rootView: list.background(Color(nsColor: .windowBackgroundColor)))
         } else {
             size = store.expanded ? store.expandedSize : ShelfView.compactSize(for: store)
@@ -238,7 +265,12 @@ struct DemoScenes {
         host.frame = frame
         host.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
-        if let menu {
+        if menu == .favorite {
+            let context = try contextMenu(in: host, window: window, y: 118)
+            let favorite = L("Adicionar aos favoritos")
+            guard context.item(withTitle: favorite) != nil else { throw CocoaError(.coderValueNotFound) }
+            addMenu(context, to: container, origin: CGPoint(x: 120, y: 130), width: 210, highlighted: favorite)
+        } else if let menu {
             let context = try contextMenu(in: host, window: window)
             let priority = L("Prioridade")
             guard let submenu = context.item(withTitle: priority)?.submenu,

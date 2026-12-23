@@ -124,9 +124,7 @@ func at(_ t: CGFloat, _ path: [(CGFloat, CGPoint)]) -> CGPoint {
     }
     return last.1
 }
-let clicks: [CGFloat] = [3.45, 6.1, 8.9, 10.65, 14.75]
-
-func pointer(_ t: CGFloat, _ pos: CGPoint) {
+func pointer(_ t: CGFloat, _ pos: CGPoint, clicks: [CGFloat]) {
     saved {
         for click in clicks where t >= click && t < click + 0.46 {
             let f = (t-click)/0.46, radius = 5 + 21*ease(f)
@@ -144,7 +142,7 @@ func pointer(_ t: CGFloat, _ pos: CGPoint) {
         ctx.addPath(arrow); ctx.drawPath(using: .fillStroke)
     }
 }
-let duration = 28
+let duration = 32
 let frameCache = NSCache<NSURL, CGImage>()
 frameCache.countLimit = 40
 func shot(_ name: String, time: CGFloat) throws -> CGImage {
@@ -163,36 +161,104 @@ let full = CGRect(x: 0, y: 0, width: 832, height: 468)
 
 let menuCounters = try image(assets.appendingPathComponent("menu-counters.png"))
 
-// Two crops of the same four fictional sessions. The button, panel and shelf are native captures.
+// Before the PR is ready the zero blue count is hidden. Reuse the app's actual
+// light-menu-bar artwork for the stacked windows, reply count and running arc.
+func progressCounters(at center: CGPoint) {
+    let ratio = CGFloat(menuCounters.width) / 233
+    let x = center.x - 46, y = center.y - 11
+    for (start, width, offset) in [(0, 114, 0), (166, 30, 59)] {
+        let slice = CGRect(x: CGFloat(start)*ratio, y: 0, width: CGFloat(width)*ratio,
+                           height: CGFloat(menuCounters.height))
+        if let part = menuCounters.cropping(to: slice) {
+            draw(part, at: CGRect(x: x + CGFloat(offset), y: y, width: CGFloat(width)/2, height: 22))
+        }
+    }
+    txt("3", x + 74.5, y + 3.5, size: 12, color: 0x00635E, weight: .medium)
+}
+
+func popover(_ image: CGImage, top: CGPoint, width: CGFloat, opacity: CGFloat = 1) {
+    let rect = CGRect(x: top.x - width/2, y: top.y, width: width,
+                      height: width * CGFloat(image.height) / CGFloat(image.width))
+    saved {
+        ctx.setAlpha(opacity)
+        shadow(rect, 11, intensity: 0.85)
+        fill(path(p(top.x-9, top.y+1)) { q in
+            q.addLine(to: p(top.x, top.y-8)); q.addLine(to: p(top.x+9, top.y+1))
+        }, cg(0x202020))
+        ctx.addPath(round(rect, 11)); ctx.clip()
+        draw(image, at: rect)
+    }
+}
+
+func desktop(_ rect: CGRect) {
+    saved {
+        ctx.addPath(round(rect, 14)); ctx.clip()
+        gradient(0xBCD3EB, 0x7293C2, from: p(rect.minX, rect.minY), to: p(rect.maxX, rect.maxY))
+        let hill = path(p(rect.minX, rect.maxY-28)) { q in
+            q.addCurve(to: p(rect.maxX, rect.minY+65), control1: p(rect.midX, rect.maxY-96),
+                       control2: p(rect.midX, rect.minY+74))
+            q.addLine(to: p(rect.maxX, rect.maxY)); q.addLine(to: p(rect.minX, rect.maxY))
+        }
+        fill(hill, cg(0xDBE7FF, 0.28))
+    }
+}
+
+// Show a real alert with the cursor away from the icon. The cursor comes back
+// only after the preview is visible, to open the full list without reading the PR.
+func favoriteWalkthrough(_ t: CGFloat) throws {
+    let screen = CGRect(x: 42, y: 57, width: 748, height: 301)
+    let ready = t >= 5.5
+    let zoom = ramp(t, 4.9, 5.7)
+    let barHeight = mix(31, 40, zoom)
+    let barCenter = p(screen.midX, screen.minY + barHeight/2)
+    let top = screen.minY + barHeight + 8
+    desktop(screen)
+    saved {
+        ctx.addPath(round(screen, 14)); ctx.clip()
+        ctx.setFillColor(cg(0xE1EBF4)); ctx.fill(CGRect(x: screen.minX, y: screen.minY, width: screen.width, height: barHeight))
+        let mode = pt ? "Somente na barra de menus" : "Menu Bar Only"
+        txt(mode, screen.minX+17, barCenter.y-8, size: 13, color: 0x354862, weight: .medium)
+        txt("10:42", screen.maxX-16, barCenter.y-8, size: 13, color: 0x24344A, weight: .semibold, right: true)
+        let factor = 1 + 0.35 * zoom
+        ctx.translateBy(x: barCenter.x, y: barCenter.y)
+        ctx.scaleBy(x: factor, y: factor)
+        let chipWidth: CGFloat = ready ? 121 : 94
+        fill(round(CGRect(x: -chipWidth/2, y: -12, width: chipWidth, height: 24), 6), cg(0x263351, 0.09))
+        if ready {
+            draw(menuCounters, at: CGRect(x: -58.25, y: -11, width: 116.5, height: 22))
+        } else {
+            progressCounters(at: .zero)
+        }
+    }
+    if t < 5 {
+        let state = t < 1.35 ? "menuWorking" : t < 3.55 ? "menuStar" : "menuStarred"
+        let opacity = 1 - ramp(t, 4.73, 5)
+        popover(try shot(state, time: t), top: p(416, top - 6*(1-opacity)), width: 350, opacity: opacity)
+    } else if ready {
+        let appear = ramp(t, 5.5, 5.78)
+        popover(try shot("favoriteAlert", time: t), top: p(416, top - 8*(1-appear)), width: 474, opacity: appear)
+    }
+    let cursor = at(t, [(0,p(540,292)), (1.1,p(383,215)), (1.5,p(383,215)),
+                        (2.35,p(552,245)), (3.65,p(552,245)), (4.65,p(698,310)),
+                        (8.65,p(698,310)), (9.74,p(414,315)), (10.1,p(414,315))])
+    pointer(t, cursor, clicks: [1.35, 3.55, 9.98])
+}
+
+// Two presentation modes, with the same PR still unread in both.
 func presentationOverview(_ t: CGFloat) throws {
-    draw(wallpaper, at: full)
     let left = CGRect(x: 42, y: 96, width: 365, height: 248)
     let right = CGRect(x: 425, y: 96, width: 365, height: 248)
     txt(pt ? "Barra de menus" : "Menu bar", left.minX, 65, size: 17, weight: .semibold)
     txt(pt ? "Faixa flutuante" : "Floating shelf", right.minX, 65, size: 17, weight: .semibold)
-    for desktop in [left, right] {
-        saved {
-            ctx.addPath(round(desktop, 13)); ctx.clip()
-            gradient(0xC0D7E7, 0x94AACA, from: p(desktop.minX, desktop.minY), to: p(desktop.maxX, desktop.maxY))
-        }
-    }
-    let list = try shot("statusList", time: t)
-    let popoverWidth: CGFloat = 281
-    let popover = CGRect(x: 100, y: 130, width: popoverWidth,
-                         height: popoverWidth * CGFloat(list.height) / CGFloat(list.width))
+    desktop(left)
+    desktop(right)
     saved {
         ctx.addPath(round(left, 13)); ctx.clip()
         ctx.setFillColor(cg(0xE1EBF4)); ctx.fill(CGRect(x: left.minX, y: left.minY, width: left.width, height: 28))
-        draw(menuCounters, at: CGRect(x: 209, y: 98, width: 127.1, height: 24))
+        draw(menuCounters, at: CGRect(x: 177, y: 98, width: 127.1, height: 24))
         txt("10:42", 390, 101, size: 13, color: 0x24344A, weight: .semibold, right: true)
-        ctx.setAlpha(ramp(t, 0.45, 0.7))
-        shadow(popover, 8, intensity: 0.8)
-        fill(path(p(268, popover.minY)) { q in
-            q.addLine(to: p(275, popover.minY - 7)); q.addLine(to: p(282, popover.minY))
-        }, cg(0x202020))
-        ctx.addPath(round(popover, 8)); ctx.clip()
-        draw(list, at: popover)
     }
+    popover(try shot("menuUnread", time: t), top: p(240, 131), width: 281)
     let compact = try shot("compactMixed", time: t)
     let shelfWidth: CGFloat = 270
     let shelfHeight = shelfWidth * CGFloat(compact.height) / CGFloat(compact.width)
@@ -200,37 +266,14 @@ func presentationOverview(_ t: CGFloat) throws {
                      width: shelfWidth, height: shelfHeight)
     shadow(bar, 16, intensity: 0.72)
     draw(compact, at: bar)
-    txt(pt ? "Uma pergunta, uma mensagem nova, duas sessões rodando"
-           : "One question, one unread message, two sessions running", 416, 372, size: 22, weight: .semibold, center: true)
-    txt(pt ? "Passe o mouse sobre o ícone na barra de menus ou abra a faixa flutuante."
-           : "Hover over the menu bar icon or open the floating shelf.", 416, 408, size: 15, color: 0x354862, center: true)
-    let cursor = at(t, [(0, p(340, 167)), (0.42, p(280, 116)), (3.7, p(280, 116)),
-                        (4.85, p(745, 285)), (5.8, p(bar.minX + 56, bar.midY + 4))])
-    pointer(-1, cursor)
+    let cursor = at(t, [(10.1, p(292, 293)), (10.94,p(173,199)), (12,p(173,199)),
+                        (12.8,p(603,230)), (13.65,p(bar.minX+59, bar.midY+4))])
+    pointer(t, cursor, clicks: [13.94])
 }
 
 func shelf(_ name: String, time: CGFloat, at rect: CGRect = card) throws {
     shadow(rect, 17 * rect.width / card.width, intensity: 1)
     draw(try shot(name, time: time), at: rect)
-}
-
-// Crop the actual two cards and slide them into their new positions after the star click.
-func favoriteSwap(_ progress: CGFloat, time: CGFloat) throws {
-    try shelf("favorite", time: time)
-    let from = try shot("selected", time: time)
-    let to = try shot("favorite", time: time)
-    let scale = CGFloat(to.width) / card.width
-    let first = CGRect(x: 12, y: 42, width: 175, height: 123)
-    let second = first.offsetBy(dx: 183, dy: 0)
-    let track = first.union(second).offsetBy(dx: card.minX, dy: card.minY)
-    ctx.setFillColor(cg(0x161821))
-    ctx.fill(track)
-    func tile(_ source: CGImage, from crop: CGRect, x: CGFloat) {
-        guard let part = source.cropping(to: crop.applying(CGAffineTransform(scaleX: scale, y: scale))) else { return }
-        draw(part, at: CGRect(x: card.minX + x, y: card.minY + first.minY, width: first.width, height: first.height))
-    }
-    tile(from, from: first, x: mix(first.minX, second.minX, progress))
-    tile(to, from: first, x: mix(second.minX, first.minX, progress))
 }
 
 struct Caption {
@@ -243,26 +286,29 @@ struct Caption {
     }
 }
 let captions = [
-    Caption(0, ("Star the review to bring it to the front", "The star stays with the session as the agent works."),
-                  ("A estrela traz a revisão para o início", "A sessão continua favorita enquanto o agente trabalha.")),
-    Caption(5.65, ("Right-click the card", "Change its priority or edit its tags here."),
-                  ("Clique com o botão direito no cartão", "Aqui você muda a prioridade ou edita as etiquetas.")),
-    Caption(9.95, ("Open the review in its terminal", "Opening the session clears its unread dot."),
-                  ("Abra a revisão no terminal", "Abrir a sessão limpa o indicador de mensagem não lida.")),
-    Caption(13.05, ("Done with this reply? Click Close.", "The card leaves the shelf. The conversation stays open."),
+    Caption(0, ("Star the session while Codex reviews your PR", "Right-click the session and choose Add to favorites."),
+               ("Favorite a sessão durante a revisão da PR", "Clique com o botão direito na sessão e escolha Adicionar aos favoritos.")),
+    Caption(5.22, ("A new message from a favorite", "The alert appears even when Codex doesn’t need a reply."),
+                  ("Nova mensagem de uma sessão favorita", "O aviso aparece mesmo quando o Codex não pede uma resposta.")),
+    Caption(10.1, ("The message stays unread", "Look for the blue dot in the menu bar or on the floating shelf."),
+                  ("A mensagem continua não lida", "O ponto azul aparece na barra de menus ou na faixa flutuante.")),
+    Caption(14.1, ("Right-click a card to set its priority", "Your favorite stays at the front of the shelf."),
+                  ("Clique com o botão direito para definir a prioridade", "A sessão favorita continua no início da fila.")),
+    Caption(18.95, ("Open the review in its terminal", "Opening the session clears the blue dot."),
+                   ("Abra a revisão no terminal", "Ao abrir a sessão, o ponto azul desaparece.")),
+    Caption(22.05, ("Done with this review? Click Close.", "The card leaves the shelf. The conversation stays open."),
                    ("Terminou a revisão? Clique em Fechar.", "O cartão sai da fila. A conversa continua aberta.")),
-    Caption(16.55, ("A new reply brings the card back", "The pull request is still a favorite."),
+    Caption(25.55, ("A new reply brings the card back", "The pull request is still a favorite."),
                    ("A PR recebeu uma nova resposta", "O cartão volta ao início da fila com a estrela.")),
-    Caption(19.45, ("Twelve sessions side by side", "⋯  →  Sessions per Page  →  12"),
+    Caption(28.45, ("Twelve sessions side by side", "⋯  →  Sessions per Page  →  12"),
                    ("Doze sessões lado a lado", "⋯  →  Sessões por página  →  12"))
 ]
 
 // Coordinates are in the movie's 832 × 468 point canvas. The shelf starts at (42, 76).
 let positions: [(CGFloat, CGPoint)] = [
-    (0, p(116,188)), (1.45,p(116,188)), (2.08,p(322,173)), (2.8,p(322,173)),
-    (3.32,p(393,138)), (3.52,p(393,138)), (4.15,p(210,138)), (4.95,p(210,138)),
+    (5.1,p(210,138)),
     (5.85,p(182,166)), (6.28,p(182,166)),
-    (7.1,p(269,223)), (7.65,p(269,223)), (8.65,p(474,221)), (9.05,p(474,221)),
+    (7.1,p(269,242)), (7.65,p(269,242)), (8.65,p(474,221)), (9.05,p(474,221)),
     (9.55,p(386,277)), (9.8,p(386,277)), (10.45,p(91,324)), (10.8,p(91,324)),
     (11.5,p(484,270)), (12.45,p(484,270)), (13.0,p(310,94)),
     (13.35,p(189,174)), (13.85,p(189,272)), (14.6,p(737,324)), (15.05,p(737,324)), (15.65,p(529,273)),
@@ -282,18 +328,10 @@ func drawWide(_ t: CGFloat) throws {
     draw(try shot("wide", time: t), at: rect)
 }
 
-func frame(_ elapsed: CGFloat) throws {
-    // The introduction ends on the same 1 / 1 / 2 state as the expanded shelf.
-    if elapsed < 6 {
-        try presentationOverview(elapsed)
-        return
-    }
-    let t = elapsed - 4
-    draw(wallpaper, at: full)
+func shelfWalkthrough(_ t: CGFloat) throws {
     let terminalOpacity = ramp(t, 10.65, 10.92) * (1 - ramp(t, 12.82, 13.1))
     let name: String
     switch t {
-    case ..<3.45: name = "selected"
     case ..<6.1: name = "favorite"
     case ..<7.58: name = "menu"
     case ..<8.9: name = "priority"
@@ -303,11 +341,7 @@ func frame(_ elapsed: CGFloat) throws {
     default: name = "backlog"
     }
     if t < 19.7 {
-        if t >= 3.45 && t < 3.84 {
-            try favoriteSwap(ramp(t, 3.45, 3.84), time: t)
-        } else {
-            try shelf(name, time: t)
-        }
+        try shelf(name, time: t)
     } else {
         try drawWide(t)
     }
@@ -323,6 +357,23 @@ func frame(_ elapsed: CGFloat) throws {
         }
     }
 
+    if t < 19.75 {
+        saved {
+            ctx.setAlpha(1 - ramp(t, 19.44, 19.74))
+            pointer(t, at(t, positions), clicks: [6.1, 8.9, 10.65, 14.75])
+        }
+    }
+}
+
+func frame(_ t: CGFloat) throws {
+    draw(wallpaper, at: full)
+    if t < 10.1 {
+        try favoriteWalkthrough(t)
+    } else if t < 14.1 {
+        try presentationOverview(t)
+    } else {
+        try shelfWalkthrough(t - 9)
+    }
     let index = captions.lastIndex(where: { t >= $0.start }) ?? 0
     let caption = captions[index]
     let next = index + 1 < captions.count ? captions[index + 1].start : CGFloat(duration) + 1
@@ -331,12 +382,6 @@ func frame(_ elapsed: CGFloat) throws {
         ctx.setAlpha(opacity)
         txt(caption.title, 416, 372, size: 24, weight: .semibold, center: true)
         txt(caption.detail, 416, 408, size: 15, color: 0x354862, center: true)
-    }
-    if t < 19.75 {
-        saved {
-            ctx.setAlpha(1 - ramp(t, 19.44, 19.74))
-            pointer(t, at(t, positions))
-        }
     }
 }
 
@@ -350,7 +395,7 @@ if args[3] == "frames" {
 } else {
     let folder = URL(fileURLWithPath: args[3], isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    for t in [0.2, 2.0, 5.7, 6.3, 7.62, 8.4, 10.8, 12.74, 13.5, 15.4, 18.65, 19.6, 21.9, 24.1, 26.7] {
+    for t in [0.3, 2.7, 4.3, 5.3, 6.6, 9.8, 11.4, 13.8, 14.9, 16.0, 17.6, 18.5, 20.4, 22.6, 24.5, 26.7, 30.8] {
         try frame(t)
         let out = folder.appendingPathComponent(args[2] + "-" + String(t) + ".png")
         let file = CGImageDestinationCreateWithURL(out as CFURL, "public.png" as CFString, 1, nil)!

@@ -6,9 +6,9 @@ SessionShelf brings your Claude Code and Codex sessions from desktop apps and te
 
 [Install](#install) · [Try it in two minutes](#try-it-in-two-minutes) · [Report a problem](https://github.com/josefelipetto/SessionShelf/issues/new) · [Português](README.pt-BR.md)
 
-[![The menu bar and floating shelf show one question, one unread message and two running sessions. Opening the Codex review in its terminal clears the unread dot.](docs/session-shelf.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4)
+[![Right-click the running Codex session and choose Add to favorites. When the PR review arrives, a preview appears under the menu bar icon. The blue dot stays until you open the review.](docs/session-shelf.gif)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4)
 
-*Fictional sessions* · [Watch the demo (28s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4) · [Screenshot](docs/expanded-en.png)
+*Fictional sessions* · [Watch favorite alerts in action (32s, MP4)](https://github.com/josefelipetto/SessionShelf/raw/refs/heads/main/docs/session-shelf.mp4) · [Screenshot](docs/expanded-en.png)
 
 ## Read now, follow up later
 
