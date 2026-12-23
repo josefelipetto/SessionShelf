@@ -29,6 +29,8 @@ public struct Session: Identifiable, Equatable, Sendable {
     public private(set) var terminal: TerminalInfo?
     var codexTUIMarker: URL?
     public var id: String { provider.rawValue + ":" + externalID }
+    // Read receipts and favorite alerts must agree on what counts as a new message.
+    package var messageIdentity: String { revision.isEmpty ? message : revision }
 
     public init(provider: Provider, externalID: String, title: String, directory: String,
                 message: String, status: SessionStatus, updatedAt: Date, revision: String,

@@ -8,6 +8,12 @@ enum PresentationMode: String, CaseIterable {
     case floating, menuBarOnly
 }
 
+extension Row {
+    var qualifiesForMenuAlert: Bool {
+        activity == .reply || (isFavorite && activity == .unread)
+    }
+}
+
 enum TerminalFocusResult {
     case opened, noMatch, automationDenied, failed
 
@@ -123,9 +129,14 @@ final class Store: ObservableObject {
     private var state = QueueState()
     private var items = [Session]()
     private var scanner = Scanner()
+    private struct AlertSnapshot {
+        let waiting: Bool
+        let messageID: String?
+        var messageAnnounced: Bool
+    }
     private struct AlertBaseline {
         let time: Date
-        var statusByID = [String: SessionStatus]()
+        var sessions = [String: AlertSnapshot]()
     }
     private var alertBaselines = [Provider: AlertBaseline]()
     private var polling = false
@@ -143,7 +154,7 @@ final class Store: ObservableObject {
     var editTags: (Row) -> Void = { _ in }
     var languageChanged: () -> Void = {}
     var presentationChanged: () -> Void = {}
-    var notifyWaiting: (Row) -> Void = { _ in }
+    var notifyAttention: (Row) -> Void = { _ in }
 
     var selection: Row? { rows.first { $0.id == selectedID } ?? rows.first }
     var pageSize: Int {
@@ -257,7 +268,7 @@ final class Store: ObservableObject {
     func receive(_ scan: Scan, at scanTime: Date = Date()) {
         if loading { loading = false }
         if errors != scan.errors { errors = scan.errors }
-        let newlyWaiting = updateAlertBaselines(scan, at: scanTime)
+        let changed = updateAlertBaselines(scan, at: scanTime)
         if items != scan.sessions {
             items = scan.sessions
             if sort == .manual {
@@ -266,33 +277,48 @@ final class Store: ObservableObject {
             }
             rebuild()
         }
-        guard presentationMode == .menuBarOnly, menuBarAlertsEnabled, !newlyWaiting.isEmpty else { return }
-        for row in menuRows where row.stage == .waiting && newlyWaiting.contains(row.id) {
-            notifyWaiting(row)
+        guard !changed.isEmpty else { return }
+        for row in menuRows where changed.contains(row.id) {
+            announce(row)
         }
+    }
+
+    private func announce(_ row: Row) {
+        guard presentationMode == .menuBarOnly, menuBarAlertsEnabled, row.qualifiesForMenuAlert else { return }
+        if row.activity == .unread {
+            let provider = row.session.provider
+            guard alertBaselines[provider]?.sessions[row.id]?.messageAnnounced != true else { return }
+            alertBaselines[provider]?.sessions[row.id]?.messageAnnounced = true
+        }
+        notifyAttention(row)
     }
 
     // A failed read only returns cached rows. Keep each provider's last good
     // snapshot, including the time of an unchanged scan, until its next success.
     private func updateAlertBaselines(_ scan: Scan, at time: Date) -> Set<String> {
-        var newlyWaiting = Set<String>()
+        var changed = Set<String>()
         for provider in Provider.allCases where !scan.errors.contains(provider) {
             let previous = alertBaselines[provider]
             // Some sources round timestamps to seconds.
             var current = AlertBaseline(time: Date(timeIntervalSince1970: floor(time.timeIntervalSince1970)))
             for session in scan.sessions where session.provider == provider {
-                current.statusByID[session.id] = session.status
-                guard session.status == .waiting, let previous else { continue }
-                if let status = previous.statusByID[session.id] {
-                    if status != .waiting { newlyWaiting.insert(session.id) }
-                } else if session.updatedAt >= previous.time {
-                    // An older session newly included in the list isn't a fresh request.
-                    newlyWaiting.insert(session.id)
+                let old = previous?.sessions[session.id]
+                let waiting = session.status == .waiting
+                // A Claude question can also contain assistant text. It is a
+                // single reply request even if the text changes while waiting.
+                let messageID = !waiting && session.hasAssistantMessage ? session.messageIdentity : nil
+                let sameMessage = messageID == old?.messageID
+                current.sessions[session.id] = AlertSnapshot(waiting: waiting, messageID: messageID,
+                    messageAnnounced: sameMessage && old?.messageAnnounced == true)
+                // Skip startup history and old sessions newly included in the list.
+                guard let previous, old != nil || session.updatedAt >= previous.time else { continue }
+                if (waiting && old?.waiting != true) || (messageID != nil && !sameMessage) {
+                    changed.insert(session.id)
                 }
             }
             alertBaselines[provider] = current
         }
-        return newlyWaiting
+        return changed
     }
 
     func setSort(_ newSort: ShelfSort) {
@@ -429,6 +455,10 @@ final class Store: ObservableObject {
         guard save(next) else { return }
         if case .priority = action { selectedID = row.id }
         rebuild()
+        if case .setFavorite(true) = action, !row.isFavorite,
+           let current = menuRows.first(where: { $0.id == row.id }), current.activity == .unread {
+            announce(current)
+        }
     }
 
     private func save(_ next: QueueState) -> Bool {

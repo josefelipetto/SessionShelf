@@ -158,7 +158,7 @@
 "Exibição" = "Presentation";
 "Faixa flutuante" = "Floating Shelf";
 "Somente na barra de menus" = "Menu Bar Only";
-"Avisar quando uma sessão precisar de resposta" = "Notify when a session needs a reply";
+"Avisar sobre pedidos de resposta e novas mensagens nas favoritas" = "Notify on reply requests and new messages in favorites";
 "Passe o mouse ou clique para ver as sessões. Botão direito para opções." = "Hover or click to view sessions. Right-click for options.";
 "Ver todas as sessões" = "View all sessions";
 "Mensagem não lida" = "Unread message";

@@ -35,7 +35,9 @@ Abrir a conversa pelo título tira o ponto azul e mantém o cartão na fila para
   <img src="docs/menu-counters-light.png" width="117" alt="Uma pergunta, uma sessão não lida e duas em execução na barra de menus.">
 </picture>
 
-Quando um agente pede uma resposta ou aprovação, aparece um aviso breve abaixo do ícone. Clique nele para abrir a sessão. Se a barra estiver oculta ou outro menu estiver aberto, os avisos aguardam e aparecem um de cada vez. O SessionShelf ignora os pedidos que você já respondeu. Resultados não lidos só atualizam o contador azul.
+Quando um agente pede uma resposta ou aprovação, aparece um aviso breve abaixo do ícone. Clique nele para abrir a sessão. Se a barra estiver oculta ou outro menu estiver aberto, os avisos aguardam e aparecem um de cada vez. O SessionShelf ignora os pedidos que você já respondeu.
+
+Quer acompanhar cada resultado de uma sessão? Clique nela com o botão direito e escolha **Adicionar aos favoritos**. O aviso de **Mensagem não lida**, com o ponto azul, aparece quando chega uma resposta nova ou quando você favorita uma sessão que já tem uma mensagem por ler. Nas demais sessões, a mensagem só atualiza o contador azul. Para parar de receber esses avisos extras, escolha **Remover dos favoritos**.
 
 Você pode desativar os avisos no mesmo menu de opções. Para trazer a faixa de volta à posição salva, escolha **Exibição → Faixa flutuante**.
 

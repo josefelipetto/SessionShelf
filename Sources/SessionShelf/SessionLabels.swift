@@ -69,6 +69,18 @@ extension Row {
     }
 }
 
+struct FavoriteMenuItem: View {
+    let store: Store
+    let row: Row
+
+    var body: some View {
+        Button { store.apply(.setFavorite(!row.isFavorite), to: row) } label: {
+            Label(row.isFavorite ? L("Remover dos favoritos") : L("Adicionar aos favoritos"),
+                  systemImage: row.isFavorite ? "star.slash" : "star")
+        }
+    }
+}
+
 struct MarkReadMenuItem: View {
     let store: Store
     let row: Row

@@ -41,7 +41,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             })
         }
         store.presentationChanged = { [weak self] in self?.updatePresentation() }
-        store.notifyWaiting = { [weak self] row in self?.statusPopover?.showAttention(row) }
+        store.notifyAttention = { [weak self] row in self?.statusPopover?.showAttention(row) }
         store.languageChanged = { [weak self] in self?.updateStatusButton() }
         panel = ShelfPanel(defaults: panelDefaults)
         panel.title = L("SessionShelf")
@@ -241,7 +241,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             option(L("Manter painel aberto"), "pin", check: store.pinned)
             option(L("Voltar ao topo central"), "resetPosition")
         } else {
-            option(L("Avisar quando uma sessão precisar de resposta"), "menuBarAlerts", check: store.menuBarAlertsEnabled)
+            option(L("Avisar sobre pedidos de resposta e novas mensagens nas favoritas"), "menuBarAlerts", check: store.menuBarAlertsEnabled)
         }
         option(L("Modo privado"), "privacy", check: store.privacy)
         option(L("Mostrar fechadas"), "resolved", check: store.showResolved)

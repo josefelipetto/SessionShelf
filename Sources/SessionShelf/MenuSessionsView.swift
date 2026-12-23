@@ -36,7 +36,7 @@ struct MenuSessionsView: View {
         let size = Self.size(for: store, attentionID: attentionID)
         VStack(spacing: 0) {
             HStack {
-                Text(attention == nil ? "SessionShelf" : L("Aguardando sua resposta"))
+                Text(attention?.activity?.label ?? "SessionShelf")
                     .font(.headline)
                 Spacer()
                 Button(action: showOptions) {
@@ -161,6 +161,7 @@ struct MenuSessionsView: View {
         .contentShape(Rectangle())
         .contextMenu {
             MarkReadMenuItem(store: store, row: row)
+            FavoriteMenuItem(store: store, row: row)
             if row.stage == .resolved {
                 Button(L("Reabrir")) { store.apply(.reopen, to: row) }
             } else if row.activity == nil && row.session.hasAssistantMessage {

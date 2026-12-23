@@ -192,8 +192,7 @@ public struct QueueState: Codable, Equatable, Sendable {
     }
 
     private func messageFingerprint(_ session: Session) -> String {
-        let identity = session.revision.isEmpty ? session.message : session.revision
-        return Data(SHA256.hash(data: Data(identity.utf8))).base64EncodedString()
+        Data(SHA256.hash(data: Data(session.messageIdentity.utf8))).base64EncodedString()
     }
 
     private func activity(for session: Session, stage: Stage) -> ActivityKind? {

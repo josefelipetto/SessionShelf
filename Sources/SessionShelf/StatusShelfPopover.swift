@@ -81,8 +81,13 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
     }
 
     func showAttention(_ row: Row) {
-        guard alertsEnabled, row.stage == .waiting, row.id != attentionID,
-              !pendingAlerts.contains(row.id) else { return }
+        guard alertsEnabled, row.qualifiesForMenuAlert else { return }
+        // The observed row refreshes in place if a new result arrives during its preview.
+        if row.id == attentionID {
+            if !overButton && !overContent && !staysOpen { scheduleDismissal(after: 5) }
+            return
+        }
+        guard !pendingAlerts.contains(row.id) else { return }
         pendingAlerts.append(row.id)
         presentNextAlert()
     }
@@ -117,7 +122,7 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         // A failed scan retains cached rows. Wait for fresh data from that
         // provider without holding up requests from the other one.
         let ready = Set(store.menuRows.lazy.filter {
-            $0.stage == .waiting && !self.store.errors.contains($0.session.provider)
+            $0.qualifiesForMenuAlert && !self.store.errors.contains($0.session.provider)
         }.map(\.id))
         guard !overButton, canPresent(), let view = visibleAlertAnchor,
               let id = pendingAlerts.first(where: ready.contains) else {
@@ -188,13 +193,13 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
             retryJob?.cancel()
             retryJob = nil
         } else if !pendingAlerts.isEmpty {
-            // Drop requests answered or closed before their turn to appear.
-            let waiting = Set(store.menuRows.filter { $0.stage == .waiting }.map(\.id))
-            pendingAlerts.removeAll { !waiting.contains($0) }
+            // Drop answered requests, read messages and removed favorites.
+            let eligible = Set(store.menuRows.filter(\.qualifiesForMenuAlert).map(\.id))
+            pendingAlerts.removeAll { !eligible.contains($0) }
         }
         guard isShown else { return }
         guard store.presentationMode == .menuBarOnly else { close(); return }
-        if let attentionID, !alertsEnabled || !store.menuRows.contains(where: { $0.id == attentionID && $0.stage == .waiting }) {
+        if let attentionID, !alertsEnabled || !store.menuRows.contains(where: { $0.id == attentionID && $0.qualifiesForMenuAlert }) {
             close()
             return
         }

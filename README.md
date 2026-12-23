@@ -35,7 +35,9 @@ Opening a session by clicking its title clears the blue dot and keeps the card i
   <img src="docs/menu-counters-light.png" width="117" alt="Menu bar showing one question, one unread session and two running agents.">
 </picture>
 
-When an agent asks for a reply or approval, a brief alert appears under the icon. Click it to open that session. If the menu bar is hidden or another menu is open, the alerts wait and appear one at a time. SessionShelf skips requests you’ve already answered. Unread results only update the blue counter.
+When an agent asks for a reply or approval, a brief alert appears under the icon. Click it to open that session. If the menu bar is hidden or another menu is open, the alerts wait and appear one at a time. SessionShelf skips requests you’ve already answered.
+
+Want to see every result from a particular session? Right-click it and choose **Add to favorites**. You’ll also get a blue **Unread message** alert for new results and for any unread result already there when you star the session. Other sessions keep the blue counter without an alert. Choose **Remove from favorites** to stop these extra alerts.
 
 You can turn alerts off in the same options menu. To bring the shelf back to its saved position, choose **Presentation → Floating Shelf**.
 

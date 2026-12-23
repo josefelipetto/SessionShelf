@@ -54,6 +54,7 @@ func renderDemo(to folder: URL) throws {
     try checkManualSorting()
     try checkMenuPresentation()
     checkWaitingAlerts()
+    try checkFavoriteAlerts()
     try checkActivityCounters()
     checkFolderFilters()
     let store = Store(demo: true)
@@ -278,7 +279,7 @@ private func checkMenuPresentation() throws {
                 status: status, updatedAt: baseline.addingTimeInterval(Double(tick)), revision: String(tick))
     }
     var alerted: [String] = []
-    store.notifyWaiting = { alerted.append($0.id) }
+    store.notifyAttention = { alerted.append($0.id) }
     let work = sample("Review", .waiting, at: 0)
     func scan(_ personal: Session, at tick: Int, errors: [Provider] = []) {
         store.receive(Scan(sessions: [work, personal], errors: errors), at: baseline.addingTimeInterval(Double(tick)))
@@ -343,7 +344,7 @@ private func checkWaitingAlerts() {
         store.receive(Scan(sessions: sessions, errors: errors), at: start.addingTimeInterval(Double(tick)))
     }
     var alerts: [String] = []
-    store.notifyWaiting = { alerts.append($0.id) }
+    store.notifyAttention = { alerts.append($0.id) }
     let running = sample(.claude, "A", .running, 0)
     let existing = sample(.codex, "B", .waiting, 2)
     scan(0, [running], errors: [.codex])
@@ -375,6 +376,69 @@ private func checkWaitingAlerts() {
     scan(18, [sample(.claude, "E", .waiting, 16), sample(.codex, "F", .waiting, 18)])
     precondition(alerts.isEmpty)
     print("OK · Alertas simultâneos, recuperação por provedor e mudança de período")
+}
+
+@MainActor
+private func checkFavoriteAlerts() throws {
+    let suite = "SessionShelf.favoriteAlerts." + UUID().uuidString
+    guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileReadUnknown) }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+    let stateURL = folder.appendingPathComponent("decisions.json")
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+    }
+    func scan(_ revision: String, _ status: SessionStatus = .review, title: String = "Review",
+              authored: Bool? = nil) -> Scan {
+        Scan(sessions: [Session(provider: .claude, externalID: "favorite", title: title,
+                                directory: "/Work", message: "Example", status: status,
+                                updatedAt: .now, revision: revision, hasAssistantMessage: authored)])
+    }
+    let store = Store(defaults: defaults, stateURL: stateURL)
+    store.presentationMode = .menuBarOnly
+    var alerts: [String] = []
+    store.notifyAttention = { alerts.append($0.session.revision) }
+    store.receive(scan("start", .running))
+    store.receive(scan("one"))
+    precondition(alerts.isEmpty && store.menuCounts.unread == 1)
+    store.apply(.setFavorite(true), to: store.menuRows[0])
+    precondition(alerts == ["one"] && store.menuRows[0].activity == .unread)
+    store.apply(.setFavorite(true), to: store.menuRows[0])
+    store.apply(.setFavorite(false), to: store.menuRows[0])
+    store.apply(.setFavorite(true), to: store.menuRows[0])
+    store.apply(.tags(["QA"]), to: store.menuRows[0])
+    store.setSort(.recent)
+    store.receive(scan("one", title: "Renamed"))
+    precondition(alerts == ["one"])
+
+    // Two consecutive unread messages can have identical text.
+    let second = scan("two")
+    store.receive(second)
+    store.receive(second)
+    precondition(alerts == ["one", "two"])
+    let restored = Store(defaults: defaults, stateURL: stateURL)
+    restored.notifyAttention = { alerts.append($0.session.revision) }
+    restored.receive(second)
+    precondition(restored.menuRows[0].isFavorite && alerts == ["one", "two"])
+    restored.markRead(restored.menuRows[0])
+    restored.receive(second)
+    precondition(restored.menuRows.isEmpty && alerts == ["one", "two"])
+    restored.receive(scan("three"))
+    precondition(alerts == ["one", "two", "three"])
+    restored.apply(.setFavorite(false), to: restored.menuRows[0])
+    restored.receive(scan("four"))
+    restored.receive(scan("question", .waiting))
+    restored.apply(.setFavorite(true), to: restored.menuRows[0])
+    restored.receive(scan("question-detail", .waiting, authored: true))
+    precondition(restored.menuCounts.reply == 1 && restored.menuCounts.unread == 0)
+    restored.menuBarAlertsEnabled = false
+    restored.receive(scan("silenced"))
+    restored.menuBarAlertsEnabled = true
+    restored.receive(scan("silenced"))
+    restored.presentationMode = .floating
+    restored.receive(scan("floating"))
+    precondition(alerts == ["one", "two", "three", "question"])
+    print("OK · Alertas de favoritas, leitura, reinício e mensagens de texto idêntico")
 }
 
 @MainActor
