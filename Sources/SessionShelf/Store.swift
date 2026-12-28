@@ -146,6 +146,10 @@ final class Store: ObservableObject {
     private var maySave = true
     private var feedback: DispatchWorkItem?
     private var openRequest = UUID()
+    private var openingID: String?
+    private var focusTask: Task<Void, Never>?
+    var focusWindow = DesktopFocus.focus
+    var sendDesktopLink = DesktopFocus.openLink
     private var fallbackResumeCommand: String?
     private let demo: Bool
     var layoutChanged: () -> Void = {}
@@ -504,7 +508,11 @@ final class Store: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: job)
     }
 
-    func open(_ row: Row, completion: ((Bool) -> Void)? = nil) {
+    func open(_ row: Row, usingLink: Bool = false, completion: ((Bool) -> Void)? = nil) {
+        // Coalesce double clicks while the first activation or launch is in progress.
+        guard openingID != row.id else { return }
+        openingID = row.id
+        focusTask?.cancel()
         let token = UUID()
         openRequest = token
         let fromShelf = presentationMode == .floating
@@ -513,9 +521,11 @@ final class Store: ObservableObject {
         menuResumeID = nil
         fallbackResumeCommand = nil
         let item = row.session
-        let candidate = item.terminalFocusCandidate
+        let candidate = usingLink ? nil : item.terminalFocusCandidate
         let finish: (String?) -> Void = { [weak self] error in
             guard let self, self.openRequest == token else { return }
+            self.openingID = nil
+            self.focusTask = nil
             let useShelf = fromShelf && self.presentationMode == .floating
             if let error {
                 if let command = candidate?.resumeCommand, self.menuRows.contains(where: { $0.id == row.id }) {
@@ -542,7 +552,7 @@ final class Store: ObservableObject {
                     guard let self, self.openRequest == token else { return }
                     if let message = TerminalFocusResult.run(script).failureMessage {
                         // A Codex thread can have both a TUI history and a desktop link.
-                        if item.deepLink != nil { self.openDesktop(item, finish: finish) }
+                        if item.deepLink != nil { self.openDesktop(item, usingLink: false, finish: finish) }
                         else { finish(message) }
                     } else {
                         finish(nil)
@@ -550,19 +560,34 @@ final class Store: ObservableObject {
                 }
             }
         } else {
-            openDesktop(item, finish: finish)
+            openDesktop(item, usingLink: usingLink, finish: finish)
         }
     }
 
-    private func openDesktop(_ item: Session, finish: @escaping (String?) -> Void) {
-        if let url = item.deepLink,
-           let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: item.provider.bundleID) {
-            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init()) { _, error in
-                DispatchQueue.main.async {
-                    finish(error == nil ? nil : L("Não foi possível abrir a conversa."))
-                }
+    private func openDesktop(_ item: Session, usingLink: Bool, finish: @escaping (String?) -> Void) {
+        guard let url = item.deepLink, let locator = DesktopLocator(session: item, known: items) else {
+            finish(L("O aplicativo ou o link desta conversa não está disponível."))
+            return
+        }
+        if usingLink {
+            sendDesktopLink(item.provider, url, finish)
+            return
+        }
+        focusTask = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            let outcome = await self.focusWindow(item.provider, locator)
+            guard !Task.isCancelled else { return }
+            switch outcome {
+            case .focused:
+                finish(nil)
+            case .notRunning:
+                self.sendDesktopLink(item.provider, url, finish)
+            case .needsPermission:
+                finish(L("Para focar a janela certa, escolha Permitir foco de janelas nas opções do SessionShelf."))
+            case .unconfirmed:
+                finish(L("Não identifiquei a janela. Clique com o botão direito e escolha Abrir pelo link."))
             }
-        } else { finish(L("O aplicativo ou o link desta conversa não está disponível.")) }
+        }
     }
 
     func copy(_ row: Row) {

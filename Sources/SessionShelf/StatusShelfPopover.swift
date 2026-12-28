@@ -162,6 +162,7 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
                                         openSession: { [weak self] row in self?.open(row) },
                                         showOptions: { [weak self] in self?.showOptions() },
                                         showAll: { [weak self] in self?.showList() },
+                                        openLink: { [weak self] row in self?.open(row, usingLink: true) },
                                         sizeChanged: { [weak self] size in self?.resize(size) })
                 .onHover { [weak self] entered in self?.contentHover(entered) }
                 .onExitCommand { [weak self] in self?.close() }
@@ -175,11 +176,11 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         }
     }
 
-    private func open(_ row: Row) {
+    private func open(_ row: Row, usingLink: Bool = false) {
         // Keep the copy/resume fallback reachable after a failed jump.
         staysOpen = true
         dismissJob?.cancel()
-        store.open(row) { [weak self] opened in
+        store.open(row, usingLink: usingLink) { [weak self] opened in
             if opened {
                 self?.pendingAlerts.removeAll { $0 == row.id }
                 self?.close()

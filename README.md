@@ -133,9 +133,13 @@ In private mode, the list uses numbered labels. Select **Show paths** to see the
 
 | Source | What happens when you click |
 | --- | --- |
-| Codex desktop | Opens the local conversation by thread ID. |
-| Claude Desktop, Code tab | Opens the corresponding local Claude Code session. |
+| Codex desktop | Looks for an existing window by thread ID or unique title. |
+| Claude Desktop, Code tab | Looks for an existing window by session ID or unique title. |
 | Codex CLI or Claude Code CLI | Tries to focus the matching Terminal tab or iTerm2 pane. If the match is uncertain, use **Copy resume command** in the project directory. |
+
+To focus an existing desktop window, right-click the SessionShelf menu bar icon, choose **Allow Window Focus…** and enable **SessionShelf** in **System Settings → Privacy & Security → Accessibility**. On a click, SessionShelf checks the target app’s window titles and identifiers locally. This permission is optional for tracking sessions and receiving alerts.
+
+If the app is closed, a click starts it with the session link. If it’s running and the window can’t be identified, the message stays unread. This can happen with duplicate titles or a conversation in a background tab. To use the link anyway, right-click the session and choose **Open via Link**. The app may create a new window.
 
 In iTerm2, clicking a card restores a minimized window and selects the matching tab and split pane. If macOS denies access, enable your terminal under **System Settings → Privacy & Security → Automation → SessionShelf** and click the card again. The queue works without this permission. SessionShelf never types commands or answers approvals for you.
 

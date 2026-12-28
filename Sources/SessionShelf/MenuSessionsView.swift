@@ -9,6 +9,7 @@ struct MenuSessionsView: View {
     let openSession: (Row) -> Void
     let showOptions: () -> Void
     let showAll: () -> Void
+    var openLink: ((Row) -> Void)? = nil
     var sizeChanged: (NSSize) -> Void = { _ in }
 
     @State private var hoveredID: String?
@@ -162,6 +163,9 @@ struct MenuSessionsView: View {
         .contextMenu {
             MarkReadMenuItem(store: store, row: row)
             FavoriteMenuItem(store: store, row: row)
+            if row.session.deepLink != nil, let openLink {
+                Button(L("Abrir pelo link")) { openLink(row) }
+            }
             if row.stage == .resolved {
                 Button(L("Reabrir")) { store.apply(.reopen, to: row) }
             } else if row.activity == nil && row.session.hasAssistantMessage {

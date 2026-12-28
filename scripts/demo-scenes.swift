@@ -1,6 +1,6 @@
 // From the repository root, with the debug ShelfCore target built:
 //   swiftc -parse-as-library -package-name sessionshelf -I .build/debug/Modules \
-//     scripts/demo-scenes.swift Sources/SessionShelf/{Store,ShelfView,ShelfPanel,SessionLabels,MenuSessionsView}.swift \
+//     scripts/demo-scenes.swift Sources/SessionShelf/{Store,DesktopFocus,ShelfView,ShelfPanel,SessionLabels,MenuSessionsView}.swift \
 //     .build/debug/ShelfCore.build/*.swift.o -lsqlite3 -o .build/debug/demo-scenes
 //   .build/debug/demo-scenes .build/movie/assets
 // scripts/render-demo-video.sh composites the shelf snapshots under <output>/{en,pt}/.

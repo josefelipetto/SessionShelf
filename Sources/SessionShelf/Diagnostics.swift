@@ -56,6 +56,7 @@ func renderDemo(to folder: URL) throws {
     checkWaitingAlerts()
     try checkFavoriteAlerts()
     try checkActivityCounters()
+    try checkDesktopFocus()
     checkFolderFilters()
     let store = Store(demo: true)
     func render<Content: View>(_ name: String, size: NSSize, view: Content,
@@ -545,6 +546,57 @@ private func checkActivityCounters() throws {
     precondition(restored.menuRows.contains { $0.id == original.id && $0.stage == .review && $0.activity == nil })
     precondition(restored.rows == restored.menuRows && restored.menuCounts == onlyQuestion)
     print("OK · Contadores, filtros, leitura ao abrir, remoção manual, persistência, nova resposta e reabertura")
+}
+
+/// Exercise the click path without requesting permission or opening a real session.
+@MainActor
+private func checkDesktopFocus() throws {
+    let suite = "SessionShelf.desktopFocus." + UUID().uuidString
+    guard let defaults = UserDefaults(suiteName: suite) else { throw CocoaError(.fileReadUnknown) }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+    }
+    let store = Store(defaults: defaults, stateURL: folder.appendingPathComponent("decisions.json"))
+    for provider in Provider.allCases {
+        store.presentationMode = provider == .claude ? .menuBarOnly : .floating
+        let id = (provider == .claude ? "local_" : "") + UUID().uuidString
+        func sample() -> Session {
+            Session(provider: provider, externalID: id, title: "Review checkout", directory: "/Work",
+                    message: "Review complete", status: .review, updatedAt: .now, revision: UUID().uuidString)
+        }
+        for (outcome, forceLink) in [(DesktopFocus.Result.needsPermission, false), (.unconfirmed, false),
+                                     (.focused, false), (.notRunning, false), (.unconfirmed, true)] {
+            let item = sample()
+            store.receive(Scan(sessions: [item]))
+            let row = store.menuRows[0]
+            var lookups = 0, links = 0
+            store.focusWindow = { actual, locator in
+                precondition(actual == provider && locator.match([.init(title: item.title)]) == .window(0))
+                lookups += 1
+                return outcome
+            }
+            store.sendDesktopLink = { actual, url, finish in
+                precondition(actual == provider && item.deepLink == url)
+                links += 1
+                finish(nil)
+            }
+            var opened: Bool?
+            precondition(store.menuCounts.unread == 1)
+            store.open(row, usingLink: forceLink) { opened = $0 }
+            if !forceLink { store.open(row) } // A second click during the lookup must not launch again.
+            let deadline = Date().addingTimeInterval(2)
+            while opened == nil && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            let success = forceLink || outcome == .focused || outcome == .notRunning
+            precondition(opened == success && store.menuCounts.unread == (success ? 0 : 1))
+            precondition(lookups == (forceLink ? 0 : 1))
+            precondition(links == (forceLink || outcome == .notRunning ? 1 : 0))
+        }
+    }
+    print("OK · Claude e Codex simulados, foco, permissão, janela incerta, clique duplo e link explícito")
 }
 
 @MainActor

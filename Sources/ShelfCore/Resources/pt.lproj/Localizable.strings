@@ -170,3 +170,7 @@
 "%d sessões com mensagem não lida" = "%d sessões com mensagem não lida";
 "%d sessão em execução" = "%d sessão em execução";
 "%d sessões em execução" = "%d sessões em execução";
+"Abrir pelo link" = "Abrir pelo link";
+"Permitir foco de janelas…" = "Permitir foco de janelas…";
+"Para focar a janela certa, escolha Permitir foco de janelas nas opções do SessionShelf." = "Para focar a janela certa, escolha Permitir foco de janelas nas opções do SessionShelf.";
+"Não identifiquei a janela. Clique com o botão direito e escolha Abrir pelo link." = "Não identifiquei a janela. Clique com o botão direito e escolha Abrir pelo link.";

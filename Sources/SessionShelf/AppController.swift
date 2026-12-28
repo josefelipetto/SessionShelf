@@ -245,6 +245,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         option(L("Modo privado"), "privacy", check: store.privacy)
         option(L("Mostrar fechadas"), "resolved", check: store.showResolved)
+        if !DesktopFocus.hasAccess { option(L("Permitir foco de janelas…"), "windowFocus") }
         option(L("Grupos por pasta…"), "folderRules")
         if store.presentationMode == .floating {
             let pageTitle = L("Sessões por página")
@@ -359,6 +360,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "privacy": store.privacy.toggle()
         case "resolved": store.showResolved.toggle()
         case "pageSize": store.pageSize = item.tag
+        case "windowFocus": DesktopFocus.requestAccess()
         case "folderRules": DispatchQueue.main.async { [weak self] in self?.editFolderRules() }
         case "login":
             let enable = item.state != .on

@@ -10,7 +10,7 @@ mkdir -p "$work/assets" "$out"
 swift build -c debug --product SessionShelf
 bin="$(swift build -c debug --show-bin-path)"
 swiftc -parse-as-library -package-name sessionshelf -I "$bin/Modules" scripts/demo-scenes.swift \
-    Sources/SessionShelf/{Store,ShelfView,ShelfPanel,SessionLabels,MenuSessionsView}.swift \
+    Sources/SessionShelf/{Store,DesktopFocus,ShelfView,ShelfPanel,SessionLabels,MenuSessionsView}.swift \
     "$bin"/ShelfCore.build/*.swift.o -lsqlite3 -o "$bin/demo-scenes"
 "$bin/demo-scenes" "$work/assets"
 swift scripts/icon.swift "$work/SessionShelf.iconset"

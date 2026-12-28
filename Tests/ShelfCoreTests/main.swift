@@ -16,6 +16,7 @@ do {
     try testFolderRules()
     try testShelfPosition()
     try testTerminalLocator()
+    try testDesktopLocator()
     try testTitles()
     try testClaudeReader()
     try testCodexReader()

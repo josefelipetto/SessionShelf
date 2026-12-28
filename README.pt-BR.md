@@ -146,12 +146,16 @@ Em **⋯ → Idioma** (*Language*), escolha **Seguir o sistema**, **Português**
 
 | Origem | Como o SessionShelf localiza a sessão |
 | --- | --- |
-| Codex no app ChatGPT | Usa o ID da conversa no índice local do Codex. |
-| Claude Desktop, aba Code | Usa o ID local da sessão para abrir a aba Code. |
+| Codex para macOS | Procura a janela aberta pelo ID da conversa ou pelo título único. |
+| Claude Desktop, aba Code | Procura a janela aberta pelo ID da sessão ou pelo título único. |
 | Claude Code no terminal | Procura a aba ou o painel pelo processo e pelo identificador do terminal (TTY) no Terminal ou iTerm2. |
 | Codex no terminal | Identifica a sessão pelo arquivo de histórico ou de bloqueio aberto pelo processo e procura a aba pelo TTY. No iTerm2 também pode reconhecer o ID no título. |
 
-Se a aba não puder ser identificada, use **Copiar retomada** e cole o comando no terminal, na pasta do projeto. Antes de executá-lo, confira se a sessão ainda está rodando em outra janela. A retomada depende da ferramenta de linha de comando instalada e do histórico local. O SessionShelf não digita comandos, não responde a perguntas nem concede permissões em seu nome.
+Para focar uma janela aberta, clique com o botão direito no ícone do SessionShelf na barra de menus, escolha **Permitir foco de janelas…** e ative o **SessionShelf** em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**. A cada clique na sessão, o SessionShelf consulta localmente os títulos e identificadores das janelas do aplicativo correspondente. A fila e os avisos funcionam sem essa permissão.
+
+Se o aplicativo estiver fechado, o clique usa o link da sessão para iniciá-lo. Se estiver aberto e não for possível identificar a janela, a mensagem continua como não lida. Isso pode acontecer com títulos repetidos ou com uma conversa em uma aba em segundo plano. Para usar o link mesmo assim, clique com o botão direito na sessão e escolha **Abrir pelo link**. O aplicativo pode criar uma nova janela.
+
+Se a aba do terminal não puder ser identificada, use **Copiar retomada** e cole o comando no terminal, na pasta do projeto. Antes de executá-lo, confira se a sessão ainda está rodando em outra janela. A retomada depende da ferramenta de linha de comando instalada e do histórico local. O SessionShelf não digita comandos, não responde a perguntas nem concede permissões em seu nome.
 
 ### Se a aba do terminal não abrir
 
