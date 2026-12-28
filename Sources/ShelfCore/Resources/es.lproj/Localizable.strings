@@ -170,7 +170,4 @@
 "%d sessões com mensagem não lida" = "%d sesiones con mensajes sin leer";
 "%d sessão em execução" = "%d sesión en curso";
 "%d sessões em execução" = "%d sesiones en curso";
-"Abrir pelo link" = "Abrir mediante enlace";
 "Permitir foco de janelas…" = "Permitir enfocar ventanas…";
-"Para focar a janela certa, escolha Permitir foco de janelas nas opções do SessionShelf." = "Para enfocar la ventana correcta, elige Permitir enfocar ventanas en los ajustes de SessionShelf.";
-"Não identifiquei a janela. Clique com o botão direito e escolha Abrir pelo link." = "No se identificó la ventana. Haz clic derecho en la sesión y elige Abrir mediante enlace.";

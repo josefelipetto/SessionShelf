@@ -170,7 +170,4 @@
 "%d sessões com mensagem não lida" = "%d sessions with unread messages";
 "%d sessão em execução" = "%d session running";
 "%d sessões em execução" = "%d sessions running";
-"Abrir pelo link" = "Open via Link";
 "Permitir foco de janelas…" = "Allow Window Focus…";
-"Para focar a janela certa, escolha Permitir foco de janelas nas opções do SessionShelf." = "To focus the right window, choose Allow Window Focus in SessionShelf settings.";
-"Não identifiquei a janela. Clique com o botão direito e escolha Abrir pelo link." = "Couldn’t identify the window. Right-click the session and choose Open via Link.";

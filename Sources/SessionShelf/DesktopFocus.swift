@@ -2,11 +2,11 @@ import AppKit
 import ApplicationServices
 import ShelfCore
 
-/// A running application must never be sent a continuation URL as a side
-/// effect of an unsuccessful window lookup. Only an explicit command may do so.
+/// A Claude continuation can create another window. Prefer the open conversation
+/// or its sidebar entry, and distinguish a missing target from a jump already attempted.
 enum DesktopFocus {
     enum Result: Equatable {
-        case notRunning, focused, needsPermission, unconfirmed
+        case notRunning, focused, needsPermission, notFound, unconfirmed
     }
 
     static var hasAccess: Bool { AXIsProcessTrusted() }
@@ -34,23 +34,44 @@ enum DesktopFocus {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: provider.bundleID)
             .filter { !$0.isTerminated }
         guard let app = apps.first else { return .notRunning }
-        guard apps.count == 1 else { return .unconfirmed }
+        guard apps.count == 1 else { return .notFound }
         guard hasAccess else { return .needsPermission }
 
         let pid = app.processIdentifier
-        let target = await Task.detached(priority: .userInitiated) {
-            WindowTarget.find(pid: pid, locator: locator)
-        }.value
-        // Keep the popover and its recovery actions visible on a failed lookup.
-        guard !Task.isCancelled, !app.isTerminated, let target else { return .unconfirmed }
+        let lookup = Task.detached(priority: .userInitiated) { () -> WindowTarget? in
+            let deadline = ContinuousClock.now + .seconds(1.5)
+            if let match = WindowTarget.find(pid: pid, locator: locator, deadline: deadline) { return match }
+            // Electron can publish its sidebar asynchronously on the first AX request.
+            guard !Task.isCancelled, .now + .milliseconds(120) < deadline else { return nil }
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return nil }
+            return WindowTarget.find(pid: pid, locator: locator, deadline: deadline)
+        }
+        let target = await withTaskCancellationHandler {
+            await lookup.value
+        } onCancel: {
+            lookup.cancel()
+        }
+        guard !Task.isCancelled, !app.isTerminated, let target else { return .notFound }
         activate(app)
-        // Check again after activating. A chat can change during the lookup.
-        guard target.matches(locator) else { return .unconfirmed }
+        guard target.matches(locator) || target.link?.matches(locator) == true else { return .notFound }
         target.raise()
-        for _ in 0..<8 {
-            if Task.isCancelled || app.isTerminated { return .unconfirmed }
-            if app.isActive && target.isFocused && target.matches(locator) { return .focused }
-            try? await Task.sleep(for: .milliseconds(55))
+        var selected = false
+        for _ in 0..<20 {
+            guard !Task.isCancelled, !app.isTerminated else { return .unconfirmed }
+            if app.isActive && target.isFocused {
+                if target.matches(locator) { return .focused }
+                if !selected, let link = target.link {
+                    // Revalidate after activation: a row may have been recycled or renamed.
+                    guard link.matches(locator) else { return .notFound }
+                    switch AXUIElementPerformAction(link.element, kAXPressAction as CFString) {
+                    case .success: selected = true
+                    case .actionUnsupported, .invalidUIElement: return .notFound
+                    default: return .unconfirmed
+                    }
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(65))
         }
         return .unconfirmed
     }
@@ -68,15 +89,38 @@ enum DesktopFocus {
     private struct WindowTarget: @unchecked Sendable {
         let app: AXUIElement
         let window: AXUIElement
+        var link: SidebarLink?
 
-        static func find(pid: pid_t, locator: DesktopLocator) -> Self? {
+        static func find(pid: pid_t, locator: DesktopLocator, deadline: ContinuousClock.Instant) -> Self? {
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 0.2)
             guard let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
             let targets = windows.map { WindowTarget(app: app, window: $0) }
             let metadata = targets.map { $0.metadata }
-            guard case let .window(index) = locator.match(metadata) else { return nil }
-            return targets[index]
+            switch locator.match(metadata) {
+            case .window(let index):
+                return targets[index]
+            case .ambiguous:
+                return nil
+            case .missing:
+                break
+            }
+
+            // Electron may not expose its navigation controls until accessibility is enabled.
+            AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            let current = attribute(app, kAXFocusedWindowAttribute)
+            var ordered = targets
+            if let current, let index = targets.firstIndex(where: { CFEqual($0.window, current) }) {
+                ordered.insert(ordered.remove(at: index), at: 0)
+            }
+            for var target in ordered {
+                guard !Task.isCancelled, .now < deadline else { return nil }
+                if let link = SidebarLink.find(in: target.window, locator: locator, deadline: deadline) {
+                    target.link = link
+                    return target
+                }
+            }
+            return nil
         }
 
         static func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
@@ -90,7 +134,9 @@ enum DesktopFocus {
             let keys = [kAXTitleAttribute, kAXDocumentAttribute, kAXURLAttribute, kAXIdentifierAttribute]
             var result: CFArray?
             guard AXUIElementCopyMultipleAttributeValues(window, keys as CFArray, [], &result) == .success,
-                  let values = result as? [Any], values.count == keys.count else { return .init(title: "") }
+                  let values = result as? [Any], values.count == keys.count else {
+                return .init(title: Self.attribute(window, kAXTitleAttribute) as? String ?? "")
+            }
             func string(_ index: Int) -> String? {
                 (values[index] as? URL)?.absoluteString ?? values[index] as? String
             }
@@ -110,6 +156,92 @@ enum DesktopFocus {
         var isFocused: Bool {
             guard let focused = Self.attribute(app, kAXFocusedWindowAttribute) else { return false }
             return CFEqual(focused, window) && Self.attribute(window, kAXMinimizedAttribute) as? Bool != true
+        }
+    }
+
+    /// Only Claude's own sidebar links are eligible for AXPress. Never follow links
+    /// from the chat, artifacts, nested documents, search results or a menu.
+    private struct SidebarLink {
+        let element: AXUIElement
+        let options: AXUIElement?
+
+        private struct Node {
+            let element: AXUIElement
+            let role: String
+            let label: String
+            let url: String?
+            let identifier: String?
+
+            init?(_ element: AXUIElement) {
+                AXUIElementSetMessagingTimeout(element, 0.12)
+                let keys = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                            kAXURLAttribute, kAXIdentifierAttribute]
+                var result: CFArray?
+                guard AXUIElementCopyMultipleAttributeValues(element, keys as CFArray, [], &result) == .success,
+                      let attrs = result as? [Any], attrs.count == keys.count,
+                      let role = attrs[0] as? String else { return nil }
+                self.element = element
+                self.role = role
+                let title = attrs[1] as? String ?? ""
+                label = title.isEmpty ? (attrs[2] as? String ?? "") : title
+                url = (attrs[3] as? URL)?.absoluteString ?? attrs[3] as? String
+                identifier = attrs[4] as? String
+            }
+        }
+
+        func matches(_ locator: DesktopLocator) -> Bool {
+            guard let node = Node(element), node.role == "AXLink" else { return false }
+            return locator.sidebarItem(label: node.label, options: options.flatMap { Node($0)?.label },
+                                       url: node.url, identifier: node.identifier) != nil
+        }
+
+        static func find(in window: AXUIElement, locator: DesktopLocator,
+                         deadline: ContinuousClock.Instant) -> Self? {
+            let containers = [kAXGroupRole, kAXScrollAreaRole, kAXSplitGroupRole, kAXListRole, kAXOutlineRole]
+            var pending = [(window, 0, false)]
+            var enteredDocument = false
+            var visited = 0
+            var matches: [(Self, DesktopLocator.Window)] = []
+            while let (parent, depth, inSidebar) = pending.popLast() {
+                guard !Task.isCancelled, .now < deadline, visited < 400 else { return nil }
+                guard depth < 16,
+                      let children = WindowTarget.attribute(parent, kAXChildrenAttribute) as? [AXUIElement],
+                      children.count <= 400 else { continue }
+                var nodes = [Node]()
+                for child in children {
+                    guard !Task.isCancelled, .now < deadline, visited < 400 else { return nil }
+                    visited += 1
+                    if let node = Node(child) { nodes.append(node) }
+                }
+                if inSidebar {
+                    for (index, node) in nodes.enumerated() where node.role == "AXLink" {
+                        let sibling = nodes.dropFirst(index + 1).first
+                        let options = sibling?.role == kAXPopUpButtonRole ? sibling : nil
+                        if let row = locator.sidebarItem(label: node.label, options: options?.label,
+                                                         url: node.url, identifier: node.identifier) {
+                            matches.append((Self(element: node.element, options: options?.element), row))
+                        }
+                    }
+                }
+                if !inSidebar, let sidebar = nodes.first(where: {
+                    containers.contains($0.role) && ["sidebar", "barra lateral"].contains($0.label.lowercased())
+                }) {
+                    pending = [(sidebar.element, depth + 1, true)]
+                } else if !inSidebar && !enteredDocument, let root = nodes.first(where: { $0.role == "AXWebArea" }) {
+                    enteredDocument = true
+                    pending = [(root.element, depth + 1, false)]
+                } else {
+                    // Stay in the app shell until we find the sidebar. Skip named panes
+                    // (including the chat and artifacts), nested documents and controls.
+                    for node in nodes.reversed() where containers.contains(node.role) {
+                        if inSidebar || node.label.isEmpty || (!enteredDocument && depth == 0) {
+                            pending.append((node.element, depth + 1, inSidebar))
+                        }
+                    }
+                }
+            }
+            guard case let .window(index) = locator.match(matches.map { $0.1 }) else { return nil }
+            return matches[index].0
         }
     }
 }

@@ -470,9 +470,6 @@ struct ShelfView: View {
 
     @ViewBuilder private func context(_ row: Row) -> some View {
         Button(L("Abrir sessão")) { store.open(row) }
-        if row.session.deepLink != nil {
-            Button(L("Abrir pelo link")) { store.open(row, usingLink: true) }
-        }
         MarkReadMenuItem(store: store, row: row)
         if row.session.resumeCommand != nil { Button(L("Copiar comando de retomada")) { store.copy(row) } }
         FavoriteMenuItem(store: store, row: row)

@@ -582,44 +582,47 @@ private func checkDesktopFocus() throws {
         try? FileManager.default.removeItem(at: folder)
     }
     let store = Store(defaults: defaults, stateURL: folder.appendingPathComponent("decisions.json"))
-    for provider in Provider.allCases {
-        store.presentationMode = provider == .claude ? .menuBarOnly : .floating
-        let id = (provider == .claude ? "local_" : "") + UUID().uuidString
-        func sample() -> Session {
-            Session(provider: provider, externalID: id, title: "Review checkout", directory: "/Work",
-                    message: "Review complete", status: .review, updatedAt: .now, revision: UUID().uuidString)
-        }
-        for (outcome, forceLink) in [(DesktopFocus.Result.needsPermission, false), (.unconfirmed, false),
-                                     (.focused, false), (.notRunning, false), (.unconfirmed, true)] {
-            let item = sample()
+    for mode in [PresentationMode.menuBarOnly, .floating] {
+        store.presentationMode = mode
+        let cases: [(Provider, DesktopFocus.Result, Bool, Bool)] = [
+            // provider, simulated lookup, should send link, link rejected
+            (.codex, .unconfirmed, true, false), (.codex, .focused, true, true),
+            (.claude, .focused, false, false), (.claude, .unconfirmed, false, false),
+            (.claude, .notRunning, true, false), (.claude, .needsPermission, true, false),
+            (.claude, .notFound, true, false), (.claude, .notFound, true, true)
+        ]
+        for (provider, outcome, shouldLink, rejected) in cases {
+            let id = (provider == .claude ? "local_" : "") + UUID().uuidString
+            let item = Session(provider: provider, externalID: id, title: "Review checkout", directory: "/Work",
+                               message: "Review complete", status: .review, updatedAt: .now, revision: UUID().uuidString)
             store.receive(Scan(sessions: [item]))
             let row = store.menuRows[0]
             var lookups = 0, links = 0
             store.focusWindow = { actual, locator in
-                precondition(actual == provider && locator.match([.init(title: item.title)]) == .window(0))
+                precondition(actual == .claude && locator.match([.init(title: item.title)]) == .window(0))
                 lookups += 1
                 return outcome
             }
             store.sendDesktopLink = { actual, url, finish in
                 precondition(actual == provider && item.deepLink == url)
                 links += 1
-                finish(nil)
+                DispatchQueue.main.async { finish(rejected ? "Rejected" : nil) }
             }
             var opened: Bool?
             precondition(store.menuCounts.unread == 1)
-            store.open(row, usingLink: forceLink) { opened = $0 }
-            if !forceLink { store.open(row) } // A second click during the lookup must not launch again.
+            store.open(row) { opened = $0 }
+            store.open(row) // Coalesce clicks while waiting on either AX or the URL handler.
             let deadline = Date().addingTimeInterval(2)
             while opened == nil && Date() < deadline {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             }
-            let success = forceLink || outcome == .focused || outcome == .notRunning
+            let success = shouldLink ? !rejected : outcome == .focused
             precondition(opened == success && store.menuCounts.unread == (success ? 0 : 1))
-            precondition(lookups == (forceLink ? 0 : 1))
-            precondition(links == (forceLink || outcome == .notRunning ? 1 : 0))
+            precondition(lookups == (provider == .claude ? 1 : 0))
+            precondition(links == (shouldLink ? 1 : 0))
         }
     }
-    print("OK · Claude e Codex simulados, foco, permissão, janela incerta, clique duplo e link explícito")
+    print("OK · Codex direto, Claude com foco ou retomada automática, clique duplo e falhas nos dois modos")
 }
 
 @MainActor

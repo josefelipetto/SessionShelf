@@ -146,14 +146,14 @@ Em **⋯ → Idioma** (*Language*), escolha **Seguir o sistema**, **Português**
 
 | Origem | Como o SessionShelf localiza a sessão |
 | --- | --- |
-| Codex para macOS | Procura a janela aberta pelo ID da conversa ou pelo título único. |
-| Claude Desktop, aba Code | Procura a janela aberta pelo ID da sessão ou pelo título único. |
+| Codex para macOS | Valida o ID da conversa e envia o link diretamente ao Codex. |
+| Claude Desktop, aba Code | Com acesso à Acessibilidade, procura uma janela que já exiba a sessão. Se não encontrar, procura a conversa na barra lateral visível do Claude. |
 | Claude Code no terminal | Procura a aba ou o painel pelo processo e pelo identificador do terminal (TTY) no Terminal ou iTerm2. |
 | Codex no terminal | Identifica a sessão pelo arquivo de histórico ou de bloqueio aberto pelo processo e procura a aba pelo TTY. No iTerm2 também pode reconhecer o ID no título. |
 
-Para focar uma janela aberta, clique com o botão direito no ícone do SessionShelf na barra de menus, escolha **Permitir foco de janelas…** e ative o **SessionShelf** em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**. A cada clique na sessão, o SessionShelf consulta localmente os títulos e identificadores das janelas do aplicativo correspondente. A fila e os avisos funcionam sem essa permissão.
+Para reutilizar uma janela do Claude, clique com o botão direito no ícone do SessionShelf na barra de menus, escolha **Permitir foco de janelas…** e ative o **SessionShelf** em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**. Ao clicar numa sessão, o SessionShelf consulta localmente os títulos e identificadores das janelas e os links da barra lateral. Ele não lê mensagens pela interface do Claude. O Codex, a fila e os avisos funcionam sem essa permissão.
 
-Se o aplicativo estiver fechado, o clique usa o link da sessão para iniciá-lo. Se estiver aberto e não for possível identificar a janela, a mensagem continua como não lida. Isso pode acontecer com títulos repetidos ou com uma conversa em uma aba em segundo plano. Para usar o link mesmo assim, clique com o botão direito na sessão e escolha **Abrir pelo link**. O aplicativo pode criar uma nova janela.
+Se o Claude estiver fechado, faltar a permissão ou não houver uma correspondência segura, o mesmo clique envia o link da sessão ao Claude. O Claude pode abrir uma nova janela. Se o SessionShelf já tentou selecionar a conversa e não conseguiu confirmar a troca, mantém a mensagem como não lida e evita enviar o link para não abrir outra janela.
 
 Se a aba do terminal não puder ser identificada, use **Copiar retomada** e cole o comando no terminal, na pasta do projeto. Antes de executá-lo, confira se a sessão ainda está rodando em outra janela. A retomada depende da ferramenta de linha de comando instalada e do histórico local. O SessionShelf não digita comandos, não responde a perguntas nem concede permissões em seu nome.
 

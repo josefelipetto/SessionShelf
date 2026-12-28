@@ -51,6 +51,34 @@ func testDesktopLocator() throws {
         try expect(target, [exact, exact], .ambiguous, "Duas janelas com o mesmo título")
     }
 
+    try expect(claude, [Window(title: title, identifier: other)], .window(0),
+               "Claude • o UUID da janela é distinto do identificador local da sessão")
+    let lookup = DesktopLocator(session: claude, known: [claude])!
+    let options = "More options for " + title
+    func sidebar(_ name: String, _ menu: String? = nil, url: String? = nil, id: String? = nil) -> Window? {
+        lookup.sidebarItem(label: name, options: menu, url: url, identifier: id)
+    }
+    let named = sidebar(title)!
+    let active = sidebar(title + " Running", options)!
+    let linked = sidebar("Renamed", url: claude.deepLink?.absoluteString)!
+    try check(lookup.match([active]) == .window(0), "Claude • status na barra lateral")
+    try check(lookup.match([named, active]) == .ambiguous, "Claude • duas linhas com o mesmo título")
+    try check(lookup.match([named, linked]) == .window(1), "Claude • ID da sessão distingue o título")
+    try check(sidebar(title + " checkout · Merged", "Mais opções para " + title) != nil,
+              "Claude • sessão fixada com projeto e status")
+    try check(sidebar(title + "0", options) == nil && sidebar(title + " Running") == nil,
+              "Claude • não aceitar prefixo ou adivinhar sufixo")
+    try check(sidebar(title, id: "local_" + other) == nil &&
+              sidebar(title, url: "claude://code/continue?session=local_" + other) == nil,
+              "Claude • recusar ID conflitante na lateral")
+    try check(sidebar(title, url: "https://example.org") == nil &&
+              sidebar(title, url: "claude://code/continue?session=local_" + id + "&session=local_" + other) == nil,
+              "Claude • recusar destino externo ou ambíguo")
+    let sameName = session(.claude, "local_" + other, title)
+    let ambiguous = DesktopLocator(session: claude, known: [claude, sameName])!
+    try check(ambiguous.sidebarItem(label: title, options: options, url: nil, identifier: nil) == nil,
+              "Claude • não abrir outra sessão conhecida de mesmo título")
+
     let duplicate = session(.codex, other, title)
     try expect(codex, [exact], .ambiguous, "Duas sessões conhecidas com o mesmo título", others: [duplicate])
     try expect(codex, [thread], .window(0), "O ID distingue sessões homônimas", others: [duplicate])

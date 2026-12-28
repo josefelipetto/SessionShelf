@@ -508,7 +508,7 @@ final class Store: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: job)
     }
 
-    func open(_ row: Row, usingLink: Bool = false, completion: ((Bool) -> Void)? = nil) {
+    func open(_ row: Row, completion: ((Bool) -> Void)? = nil) {
         // Coalesce double clicks while the first activation or launch is in progress.
         guard openingID != row.id else { return }
         openingID = row.id
@@ -521,7 +521,7 @@ final class Store: ObservableObject {
         menuResumeID = nil
         fallbackResumeCommand = nil
         let item = row.session
-        let candidate = usingLink ? nil : item.terminalFocusCandidate
+        let candidate = item.terminalFocusCandidate
         let finish: (String?) -> Void = { [weak self] error in
             guard let self, self.openRequest == token else { return }
             self.openingID = nil
@@ -552,7 +552,7 @@ final class Store: ObservableObject {
                     guard let self, self.openRequest == token else { return }
                     if let message = TerminalFocusResult.run(script).failureMessage {
                         // A Codex thread can have both a TUI history and a desktop link.
-                        if item.deepLink != nil { self.openDesktop(item, usingLink: false, finish: finish) }
+                        if item.deepLink != nil { self.openDesktop(item, finish: finish) }
                         else { finish(message) }
                     } else {
                         finish(nil)
@@ -560,16 +560,17 @@ final class Store: ObservableObject {
                 }
             }
         } else {
-            openDesktop(item, usingLink: usingLink, finish: finish)
+            openDesktop(item, finish: finish)
         }
     }
 
-    private func openDesktop(_ item: Session, usingLink: Bool, finish: @escaping (String?) -> Void) {
-        guard let url = item.deepLink, let locator = DesktopLocator(session: item, known: items) else {
+    private func openDesktop(_ item: Session, finish: @escaping (String?) -> Void) {
+        guard let url = item.deepLink else {
             finish(L("O aplicativo ou o link desta conversa não está disponível."))
             return
         }
-        if usingLink {
+        // Codex routes a thread ID inside its own app, even with another chat selected.
+        guard item.provider == .claude, let locator = DesktopLocator(session: item, known: items) else {
             sendDesktopLink(item.provider, url, finish)
             return
         }
@@ -580,12 +581,11 @@ final class Store: ObservableObject {
             switch outcome {
             case .focused:
                 finish(nil)
-            case .notRunning:
+            case .notRunning, .needsPermission, .notFound:
                 self.sendDesktopLink(item.provider, url, finish)
-            case .needsPermission:
-                finish(L("Para focar a janela certa, escolha Permitir foco de janelas nas opções do SessionShelf."))
             case .unconfirmed:
-                finish(L("Não identifiquei a janela. Clique com o botão direito e escolha Abrir pelo link."))
+                // A selection may still be loading. A second navigation can duplicate it.
+                finish(L("Não foi possível abrir a conversa."))
             }
         }
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Matches only metadata from windows owned by the selected desktop app.
+/// Matches window metadata and navigation labels owned by the selected desktop app.
 /// A title is weaker evidence than an ID. Never search the conversation text.
 public struct DesktopLocator: Sendable {
     public struct Window: Sendable {
@@ -57,7 +57,8 @@ public struct DesktopLocator: Sendable {
 
     private func sessionID(_ value: String?) -> String? {
         guard let value, !value.isEmpty else { return nil }
-        if value.hasPrefix("local_") || UUID(uuidString: value) != nil { return value }
+        // Claude Desktop IDs always start with local_. A bare window UUID is unrelated.
+        if value.hasPrefix("local_") || (provider == .codex && UUID(uuidString: value) != nil) { return value }
         guard let url = URLComponents(string: value) else { return nil }
         switch (url.scheme, url.host) {
         case ("claude", "code") where url.path == "/continue":
@@ -69,6 +70,28 @@ public struct DesktopLocator: Sendable {
         default:
             return nil
         }
+    }
+
+    /// Claude labels a sidebar link with its title plus optional project or status text.
+    /// Only its adjacent options button can disambiguate a decorated label.
+    public func sidebarItem(label: String, options: String?, url: String?, identifier: String?) -> Window? {
+        guard provider == .claude else { return nil }
+        if let url, !url.isEmpty {
+            // Never activate an arbitrary external link, even if its text matches the title.
+            guard let parts = URLComponents(string: url), parts.scheme == "claude", parts.host == "code",
+                  parts.path == "/continue", sessionID(url) == id else { return nil }
+        }
+        let text = Self.clean(label)
+        let prefixes = ["More options for ", "Mais opções para ", "Más opciones para "]
+        var name = text
+        if let options = options.map(Self.clean), let prefix = prefixes.first(where: { options.hasPrefix($0) }) {
+            let base = String(options.dropFirst(prefix.count))
+            guard !base.isEmpty, text == base || text.hasPrefix(base + " ") else { return nil }
+            name = base
+        }
+        // A sidebar label is a session name. Do not strip window-title decorations here.
+        let candidate = Window(title: name == title ? name : "", url: url, identifier: identifier)
+        return match([candidate]) == .window(0) ? candidate : nil
     }
 
     public func match(_ windows: [Window]) -> Match {

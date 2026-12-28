@@ -133,13 +133,13 @@ In private mode, the list uses numbered labels. Select **Show paths** to see the
 
 | Source | What happens when you click |
 | --- | --- |
-| Codex desktop | Looks for an existing window by thread ID or unique title. |
-| Claude Desktop, Code tab | Looks for an existing window by session ID or unique title. |
+| Codex desktop | Validates the thread ID and sends the conversation link directly to Codex. |
+| Claude Desktop, Code tab | With Accessibility access, looks for a window showing the session. If none matches, it looks for the conversation in Claude’s visible sidebar. |
 | Codex CLI or Claude Code CLI | Tries to focus the matching Terminal tab or iTerm2 pane. If the match is uncertain, use **Copy resume command** in the project directory. |
 
-To focus an existing desktop window, right-click the SessionShelf menu bar icon, choose **Allow Window Focus…** and enable **SessionShelf** in **System Settings → Privacy & Security → Accessibility**. On a click, SessionShelf checks the target app’s window titles and identifiers locally. This permission is optional for tracking sessions and receiving alerts.
+To reuse an open Claude window, right-click the SessionShelf menu bar icon, choose **Allow Window Focus…** and enable **SessionShelf** in **System Settings → Privacy & Security → Accessibility**. When you click a session, SessionShelf checks window titles, identifiers and sidebar links locally. It doesn’t read messages from Claude’s interface. Codex, session tracking and alerts work without this permission.
 
-If the app is closed, a click starts it with the session link. If it’s running and the window can’t be identified, the message stays unread. This can happen with duplicate titles or a conversation in a background tab. To use the link anyway, right-click the session and choose **Open via Link**. The app may create a new window.
+If Claude is closed, Accessibility access is off or there’s no reliable match, the same click sends the session link to Claude. Claude may open a new window. If SessionShelf already tried to select a session and can’t confirm the switch, it keeps the message unread and skips the link to avoid a second window.
 
 In iTerm2, clicking a card restores a minimized window and selects the matching tab and split pane. If macOS denies access, enable your terminal under **System Settings → Privacy & Security → Automation → SessionShelf** and click the card again. The queue works without this permission. SessionShelf never types commands or answers approvals for you.
 
