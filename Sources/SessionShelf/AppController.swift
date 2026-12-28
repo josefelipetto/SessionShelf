@@ -294,7 +294,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = makeOptionsMenu()
         if fromShelf {
             menu.popUp(positioning: nil, at: NSPoint(x: panel.frame.maxX - 190, y: panel.frame.maxY - 32), in: nil)
-        } else if let button = item.button {
+        } else if let button = statusPopover?.visibleAnchor {
             menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY - 4), in: button)
         }
         statusPopover?.close()

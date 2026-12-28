@@ -2,6 +2,22 @@ import AppKit
 import SwiftUI
 import ShelfCore
 
+/// AppKit can leave a status window parked above a display while it reports
+/// isVisible. Use the full screen frame because visibleFrame excludes the bar.
+enum MenuBarPlacement {
+    static func isVisible(icon: NSRect, on screen: NSRect) -> Bool {
+        !icon.isEmpty && abs(icon.maxY - screen.maxY) <= 2
+            && screen.insetBy(dx: -2, dy: -2).contains(icon)
+    }
+
+    static func fits(_ panel: NSRect, below icon: NSRect, on screen: NSRect) -> Bool {
+        isVisible(icon: icon, on: screen) && !panel.isEmpty
+            && abs(panel.maxY - icon.minY) <= 8
+            && panel.minX <= icon.midX && panel.maxX >= icon.midX
+            && screen.insetBy(dx: -1, dy: -1).contains(panel)
+    }
+}
+
 /// Shows the same session list for pointer, keyboard and accessibility actions.
 @MainActor
 final class StatusShelfPopover: NSObject, NSPopoverDelegate {
@@ -13,6 +29,8 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
     private var hoverJob: DispatchWorkItem?
     private var dismissJob: DispatchWorkItem?
     private var retryJob: DispatchWorkItem?
+    private var listRetry: DispatchWorkItem?
+    private weak var currentAnchor: NSView?
     private var pendingAlerts: [String] = []
     private var overButton = false
     private var overContent = false
@@ -34,6 +52,13 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         anchor.addTrackingArea(NSTrackingArea(rect: .zero,
                                               options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
                                               owner: self, userInfo: nil))
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification,
+                     NSWindow.didChangeScreenNotification, NSApplication.didChangeScreenParametersNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(layoutChanged), name: name, object: nil)
+        }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(layoutChanged), name: name, object: nil)
+        }
     }
 
     @objc func mouseEntered(with event: NSEvent) { buttonHover(true) }
@@ -68,9 +93,20 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         else { showList() }
     }
 
-    func showList() {
-        show(attentionID: nil, staysOpen: true)
-        guard isShown else { return }
+    func showList() { showList(retries: 4) }
+
+    private func showList(retries: Int) {
+        listRetry?.cancel()
+        listRetry = nil
+        guard store.presentationMode == .menuBarOnly, canPresent() else { return }
+        guard show(attentionID: nil, staysOpen: true) else {
+            // An explicit reopen can precede the first menu bar layout on wake.
+            guard retries > 0 else { return }
+            let job = DispatchWorkItem { [weak self] in self?.showList(retries: retries - 1) }
+            listRetry = job
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: job)
+            return
+        }
         // Only an explicit open takes keyboard focus. Hover and alerts leave
         // typing in the foreground app, even while the popover is visible.
         if !NSApp.isActive {
@@ -96,25 +132,48 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         store.presentationMode == .menuBarOnly && store.menuBarAlertsEnabled
     }
 
-    private var visibleAlertAnchor: NSView? {
+    // One status item, with a separate window for each display. Use the same
+    // selection for an alert, hover, click, app reopen and the options menu.
+    var visibleAnchor: NSView? {
         guard let anchor, !anchor.isHiddenOrHasHiddenAncestor, let primary = anchor.window else { return nil }
-        func visible(_ window: NSWindow) -> Bool {
-            guard window.isVisible, let screen = window.screen else { return false }
-            let frame = window.frame
-            return screen.frame.contains(NSPoint(x: frame.midX, y: frame.midY))
-        }
-        // AppKit may park the button offscreen while its copy on another
-        // display is still visible. SessionShelf owns a single status item.
-        let pointer = NSEvent.mouseLocation
-        let primaryVisible = visible(primary)
-        if primaryVisible, primary.screen?.frame.contains(pointer) == true { return anchor }
         let copies = NSApp.windows.filter {
-            $0 !== primary && $0.level == .statusBar && abs($0.frame.width - primary.frame.width) <= 1 && visible($0)
+            $0 !== primary && $0.level == .statusBar && abs($0.frame.width - primary.frame.width) <= 1
         }
-        if let copy = copies.first(where: { $0.screen?.frame.contains(pointer) == true }) {
-            return copy.contentView
+        let views = ([anchor as NSView] + copies.compactMap(\.contentView)).filter { view in
+            guard let window = view.window, window.isVisible, let screen = window.screen,
+                  !view.isHiddenOrHasHiddenAncestor, !view.bounds.isEmpty else { return false }
+            return MenuBarPlacement.isVisible(icon: window.frame, on: screen.frame)
         }
-        return primaryVisible ? anchor : copies.first?.contentView
+        let pointer = NSEvent.mouseLocation
+        return views.first { $0.window?.screen?.frame.contains(pointer) == true } ?? views.first
+    }
+
+    @objc private func layoutChanged(_ notification: Notification) {
+        guard isShown else { return }
+        if let window = notification.object as? NSWindow, window.level != .statusBar { return }
+        // AppKit moves the status item and the popover in separate steps.
+        DispatchQueue.main.async { [weak self] in self?.checkPosition() }
+    }
+
+    private func checkPosition() {
+        guard isShown, canPresent() else { return }
+        if anchor?.isHiddenOrHasHiddenAncestor == false, let currentAnchor, let icon = currentAnchor.window, icon.isVisible,
+           !currentAnchor.isHiddenOrHasHiddenAncestor, let screen = icon.screen,
+           let frame = popover.contentViewController?.view.window?.frame,
+           MenuBarPlacement.fits(frame, below: icon.frame, on: screen.frame) { return }
+        if let anchor = visibleAnchor, position(on: anchor) { return }
+        // No usable icon during a display transition. Keep an outstanding
+        // alert queued until the menu bar returns.
+        if let id = attentionID, !pendingAlerts.contains(id) { pendingAlerts.insert(id, at: 0) }
+        close()
+    }
+
+    private func position(on anchor: NSView) -> Bool {
+        guard let icon = anchor.window, let screen = icon.screen else { return false }
+        currentAnchor = anchor
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        guard isShown, let frame = popover.contentViewController?.view.window?.frame else { return false }
+        return MenuBarPlacement.fits(frame, below: icon.frame, on: screen.frame)
     }
 
     private func presentNextAlert() {
@@ -124,14 +183,13 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         let ready = Set(store.menuRows.lazy.filter {
             $0.qualifiesForMenuAlert && !self.store.errors.contains($0.session.provider)
         }.map(\.id))
-        guard !overButton, canPresent(), let view = visibleAlertAnchor,
+        guard !overButton, listRetry == nil, canPresent(),
               let id = pendingAlerts.first(where: ready.contains) else {
             // Visibility can change without a new session update.
             scheduleNextAlert(after: 1)
             return
         }
-        show(attentionID: id, staysOpen: false, relativeTo: view)
-        guard isShown else {
+        guard show(attentionID: id, staysOpen: false) else {
             attentionID = nil
             scheduleNextAlert(after: 1)
             return
@@ -150,9 +208,10 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: job)
     }
 
-    private func show(attentionID: String?, staysOpen: Bool, relativeTo view: NSView? = nil) {
+    @discardableResult
+    private func show(attentionID: String?, staysOpen: Bool) -> Bool {
         guard store.presentationMode == .menuBarOnly, canPresent(),
-              let anchor = view ?? self.anchor, anchor.window != nil else { return }
+              let anchor = visibleAnchor else { return false }
         hoverJob?.cancel()
         dismissJob?.cancel()
         self.staysOpen = staysOpen
@@ -171,9 +230,11 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
             popover.contentViewController = host
         }
         popover.contentSize = MenuSessionsView.size(for: store, attentionID: attentionID)
-        if !isShown {
-            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        guard position(on: anchor) else {
+            close()
+            return false
         }
+        return true
     }
 
     private func open(_ row: Row, usingLink: Bool = false) {
@@ -228,6 +289,8 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
     }
 
     func close() {
+        listRetry?.cancel()
+        listRetry = nil
         hoverJob?.cancel()
         dismissJob?.cancel()
         if isShown { popover.close() }
@@ -237,6 +300,7 @@ final class StatusShelfPopover: NSObject, NSPopoverDelegate {
         hoverJob?.cancel()
         dismissJob?.cancel()
         attentionID = nil
+        currentAnchor = nil
         staysOpen = false
         overContent = false
         if returnFocusOnClose && NSApp.isActive { NSApp.deactivate() }

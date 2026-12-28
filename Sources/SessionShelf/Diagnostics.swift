@@ -52,6 +52,7 @@ func renderDemo(to folder: URL) throws {
     try checkPanelDrag()
     try checkPageSizePreference()
     try checkManualSorting()
+    checkMenuBarPlacement()
     try checkMenuPresentation()
     checkWaitingAlerts()
     try checkFavoriteAlerts()
@@ -253,6 +254,28 @@ private func checkPageSizePreference() throws {
     store.pageSize = 12
     precondition(Store(defaults: defaults, stateURL: stateURL).pageSize == 12)
     print("OK · Sessões por página e restauração da preferência")
+}
+
+private func checkMenuBarPlacement() {
+    let main = NSRect(x: 0, y: 0, width: 2560, height: 1440)
+    let second = NSRect(x: 2560, y: 314, width: 1512, height: 982)
+    let primary = NSRect(x: 1610, y: 1410, width: 117, height: 30)
+    let copy = NSRect(x: 3132, y: 1263, width: 117, height: 33)
+    // The primary status window stays "visible" above the monitor in some Spaces.
+    precondition(!MenuBarPlacement.isVisible(icon: primary.offsetBy(dx: 0, dy: 62), on: main))
+    precondition(!MenuBarPlacement.isVisible(icon: copy, on: main))
+    precondition(!MenuBarPlacement.isVisible(icon: .zero, on: main))
+    for (icon, display) in [(primary, main), (copy, second),
+                            (copy.offsetBy(dx: -4072, dy: -640), second.offsetBy(dx: -4072, dy: -640))] {
+        precondition(MenuBarPlacement.isVisible(icon: icon, on: display))
+        for height: CGFloat in [194, 365, 428] {
+            let panel = NSRect(x: icon.midX - 183, y: icon.minY - height + 4, width: 366, height: height)
+            precondition(MenuBarPlacement.fits(panel, below: icon, on: display))
+            precondition(!MenuBarPlacement.fits(panel.offsetBy(dx: 0, dy: 55), below: icon, on: display))
+            precondition(!MenuBarPlacement.fits(panel.offsetBy(dx: -400, dy: 0), below: icon, on: display))
+        }
+    }
+    print("OK · Posição de lista e avisos, dois monitores, barras ocultas e telas deslocadas")
 }
 
 @MainActor
