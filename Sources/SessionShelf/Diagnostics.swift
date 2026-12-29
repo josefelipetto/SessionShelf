@@ -265,9 +265,24 @@ private func checkMenuBarPlacement() {
     precondition(!MenuBarPlacement.isVisible(icon: primary.offsetBy(dx: 0, dy: 62), on: main))
     precondition(!MenuBarPlacement.isVisible(icon: copy, on: main))
     precondition(!MenuBarPlacement.isVisible(icon: .zero, on: main))
+    // An interaction belongs to the screen *at entry*, even if the other
+    // display has the only visible status window by the time the list opens.
+    let parked = primary.offsetBy(dx: 0, dy: 62)
+    let point = NSPoint(x: primary.midX, y: main.maxY)
+    let captured = MenuBarPlacement.interactionIcon(at: point, on: main, icons: [copy, parked], barHeight: 30)
+    precondition(captured?.midX == point.x && captured?.minY == primary.minY)
+    precondition(MenuBarPlacement.interactionIcon(at: point, on: second, icons: [copy], barHeight: 33) == nil)
+    precondition(MenuBarPlacement.interactionIcon(at: NSPoint(x: point.x, y: main.midY),
+                                                  on: main, icons: [copy], barHeight: 30) == nil)
+    let panel = NSRect(x: point.x - 183, y: primary.minY - 334, width: 366, height: 332)
+    precondition(MenuBarPlacement.fits(panel, below: captured!, on: main))
+    precondition(!MenuBarPlacement.fits(panel, below: copy, on: second))
     for (icon, display) in [(primary, main), (copy, second),
                             (copy.offsetBy(dx: -4072, dy: -640), second.offsetBy(dx: -4072, dy: -640))] {
         precondition(MenuBarPlacement.isVisible(icon: icon, on: display))
+        let pointer = NSPoint(x: icon.minX + 3, y: icon.midY)
+        precondition(MenuBarPlacement.interactionIcon(at: pointer, on: display, icons: [icon],
+                                                      barHeight: icon.height) == icon)
         for height: CGFloat in [194, 365, 428] {
             let panel = NSRect(x: icon.midX - 183, y: icon.minY - height + 4, width: 366, height: height)
             precondition(MenuBarPlacement.fits(panel, below: icon, on: display))

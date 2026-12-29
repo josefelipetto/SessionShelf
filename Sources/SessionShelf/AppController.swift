@@ -203,9 +203,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func statusClick() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
-            showOptions(fromShelf: false)
+            showOptions(fromShelf: false, at: NSEvent.mouseLocation)
         } else if store.presentationMode == .menuBarOnly {
-            statusPopover?.toggle()
+            let point = NSApp.currentEvent?.type == .leftMouseUp ? NSEvent.mouseLocation : nil
+            statusPopover?.toggle(at: point)
         } else {
             hoverJob?.cancel()
             if store.hidden { store.toggleHidden() }
@@ -285,7 +286,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return menu
     }
 
-    private func showOptions(fromShelf: Bool) {
+    private func showOptions(fromShelf: Bool, at point: NSPoint? = nil) {
         guard !handlingMenu else { return }
         handlingMenu = true
         hoverJob?.cancel()
@@ -294,8 +295,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = makeOptionsMenu()
         if fromShelf {
             menu.popUp(positioning: nil, at: NSPoint(x: panel.frame.maxX - 190, y: panel.frame.maxY - 32), in: nil)
-        } else if let button = statusPopover?.visibleAnchor {
-            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY - 4), in: button)
+        } else if let origin = statusPopover?.optionsPoint(at: point) {
+            menu.popUp(positioning: nil, at: origin, in: nil)
         }
         statusPopover?.close()
         handlingMenu = false
