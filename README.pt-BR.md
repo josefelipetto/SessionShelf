@@ -153,7 +153,9 @@ Em **⋯ → Idioma** (*Language*), escolha **Seguir o sistema**, **Português**
 
 Para reutilizar uma janela do Claude, clique com o botão direito no ícone do SessionShelf na barra de menus, escolha **Permitir foco de janelas…** e ative o **SessionShelf** em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**. Ao clicar numa sessão, o SessionShelf consulta localmente os títulos e identificadores das janelas e os links da barra lateral. Ele não lê mensagens pela interface do Claude. O Codex, a fila e os avisos funcionam sem essa permissão.
 
-Se o Claude estiver fechado, faltar a permissão ou não houver uma correspondência segura, o mesmo clique envia o link da sessão ao Claude. O Claude pode abrir uma nova janela. Se o SessionShelf já tentou selecionar a conversa e não conseguiu confirmar a troca, mantém a mensagem como não lida e evita enviar o link para não abrir outra janela.
+O SessionShelf só envia o link de retomada quando o Claude está fechado. Com o Claude em execução, procura a janela ou a conversa na barra lateral. Se não confirmar a sessão, mantém a mensagem como não lida. Sem acesso à Acessibilidade, consegue trazer o Claude para a frente, mas pode ser necessário selecionar a conversa manualmente.
+
+Se o foco parar de funcionar após substituir uma versão com assinatura ad hoc, confira a entrada em Acessibilidade. No Mac de teste, o botão continuou ligado para a versão anterior. Remover a entrada antiga e adicionar a cópia instalada do SessionShelf restaurou o acesso.
 
 Se a aba do terminal não puder ser identificada, use **Copiar retomada** e cole o comando no terminal, na pasta do projeto. Antes de executá-lo, confira se a sessão ainda está rodando em outra janela. A retomada depende da ferramenta de linha de comando instalada e do histórico local. O SessionShelf não digita comandos, não responde a perguntas nem concede permissões em seu nome.
 

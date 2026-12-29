@@ -171,3 +171,5 @@
 "%d sessão em execução" = "%d sesión en curso";
 "%d sessões em execução" = "%d sesiones en curso";
 "Permitir foco de janelas…" = "Permitir enfocar ventanas…";
+"Para selecionar a conversa, permita o acesso do SessionShelf em Ajustes do Sistema → Privacidade e Segurança → Acessibilidade." = "Para seleccionar esta conversación, autoriza SessionShelf en Ajustes del Sistema → Privacidad y seguridad → Accesibilidad.";
+"Não foi possível confirmar a conversa. Confira a barra lateral do Claude." = "No se pudo confirmar la conversación. Revisa la barra lateral de Claude.";

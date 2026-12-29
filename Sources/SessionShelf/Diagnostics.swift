@@ -603,8 +603,8 @@ private func checkDesktopFocus() throws {
             // provider, simulated lookup, should send link, link rejected
             (.codex, .unconfirmed, true, false), (.codex, .focused, true, true),
             (.claude, .focused, false, false), (.claude, .unconfirmed, false, false),
-            (.claude, .notRunning, true, false), (.claude, .needsPermission, true, false),
-            (.claude, .notFound, true, false), (.claude, .notFound, true, true)
+            (.claude, .notRunning, true, false), (.claude, .notRunning, true, true),
+            (.claude, .needsPermission, false, false), (.claude, .notFound, false, false)
         ]
         for (provider, outcome, shouldLink, rejected) in cases {
             let id = (provider == .claude ? "local_" : "") + UUID().uuidString
@@ -632,12 +632,13 @@ private func checkDesktopFocus() throws {
                 RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             }
             let success = shouldLink ? !rejected : outcome == .focused
+            precondition(links == (shouldLink ? 1 : 0), "Unexpected desktop link count for " + String(describing: outcome))
             precondition(opened == success && store.menuCounts.unread == (success ? 0 : 1))
             precondition(lookups == (provider == .claude ? 1 : 0))
-            precondition(links == (shouldLink ? 1 : 0))
+            precondition((store.notice == nil) == success)
         }
     }
-    print("OK · Codex direto, Claude com foco ou retomada automática, clique duplo e falhas nos dois modos")
+    print("OK · Codex direto, Claude aberto sem novo link, retomada com o app fechado, clique duplo e falhas nos dois modos")
 }
 
 @MainActor

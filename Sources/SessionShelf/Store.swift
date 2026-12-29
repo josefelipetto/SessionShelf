@@ -570,8 +570,12 @@ final class Store: ObservableObject {
             return
         }
         // Codex routes a thread ID inside its own app, even with another chat selected.
-        guard item.provider == .claude, let locator = DesktopLocator(session: item, known: items) else {
-            sendDesktopLink(item.provider, url, finish)
+        if item.provider == .codex {
+            sendDesktopLink(.codex, url, finish)
+            return
+        }
+        guard let locator = DesktopLocator(session: item, known: items) else {
+            finish(L("Não foi possível abrir a conversa."))
             return
         }
         focusTask = Task { [weak self] in
@@ -581,11 +585,13 @@ final class Store: ObservableObject {
             switch outcome {
             case .focused:
                 finish(nil)
-            case .notRunning, .needsPermission, .notFound:
-                self.sendDesktopLink(item.provider, url, finish)
-            case .unconfirmed:
-                // A selection may still be loading. A second navigation can duplicate it.
-                finish(L("Não foi possível abrir a conversa."))
+            case .notRunning:
+                self.sendDesktopLink(.claude, url, finish)
+            case .needsPermission:
+                finish(L("Para selecionar a conversa, permita o acesso do SessionShelf em Ajustes do Sistema → Privacidade e Segurança → Acessibilidade."))
+            case .notFound, .unconfirmed:
+                // No match or a slow switch is not evidence that the session is closed.
+                finish(L("Não foi possível confirmar a conversa. Confira a barra lateral do Claude."))
             }
         }
     }

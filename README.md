@@ -139,7 +139,9 @@ In private mode, the list uses numbered labels. Select **Show paths** to see the
 
 To reuse an open Claude window, right-click the SessionShelf menu bar icon, choose **Allow Window Focus…** and enable **SessionShelf** in **System Settings → Privacy & Security → Accessibility**. When you click a session, SessionShelf checks window titles, identifiers and sidebar links locally. It doesn’t read messages from Claude’s interface. Codex, session tracking and alerts work without this permission.
 
-If Claude is closed, Accessibility access is off or there’s no reliable match, the same click sends the session link to Claude. Claude may open a new window. If SessionShelf already tried to select a session and can’t confirm the switch, it keeps the message unread and skips the link to avoid a second window.
+SessionShelf sends a session link to Claude only when Claude is closed. If Claude is running, SessionShelf looks for the matching window or sidebar entry. If it can’t confirm the session, it keeps the message unread. Without Accessibility access it can bring Claude forward, but you may have to select the conversation yourself.
+
+If window focus stops working after replacing an ad hoc build, check the Accessibility entry. On our test Mac, the switch stayed on for the previous build. Removing the old entry and adding the installed copy of SessionShelf restored access.
 
 In iTerm2, clicking a card restores a minimized window and selects the matching tab and split pane. If macOS denies access, enable your terminal under **System Settings → Privacy & Security → Automation → SessionShelf** and click the card again. The queue works without this permission. SessionShelf never types commands or answers approvals for you.
 

@@ -2,8 +2,8 @@ import AppKit
 import ApplicationServices
 import ShelfCore
 
-/// A Claude continuation can create another window. Prefer the open conversation
-/// or its sidebar entry, and distinguish a missing target from a jump already attempted.
+/// Claude may create a new window for a continuation URL even if the same
+/// conversation is already visible. Only a stopped app should receive that URL.
 enum DesktopFocus {
     enum Result: Equatable {
         case notRunning, focused, needsPermission, notFound, unconfirmed
@@ -17,6 +17,11 @@ enum DesktopFocus {
     }
 
     @MainActor static func openLink(_ provider: Provider, _ url: URL, _ finish: @escaping (String?) -> Void) {
+        // Recheck just before dispatch in case Claude started during the lookup.
+        if provider == .claude, !runningApps(provider).isEmpty {
+            finish(L("Não foi possível confirmar a conversa. Confira a barra lateral do Claude."))
+            return
+        }
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: provider.bundleID) else {
             finish(L("O aplicativo ou o link desta conversa não está disponível."))
             return
@@ -30,12 +35,22 @@ enum DesktopFocus {
         }
     }
 
-    @MainActor static func focus(_ provider: Provider, _ locator: DesktopLocator) async -> Result {
-        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: provider.bundleID)
+    @MainActor private static func runningApps(_ provider: Provider) -> [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: provider.bundleID)
             .filter { !$0.isTerminated }
+    }
+
+    @MainActor static func focus(_ provider: Provider, _ locator: DesktopLocator) async -> Result {
+        let apps = runningApps(provider)
         guard let app = apps.first else { return .notRunning }
         guard apps.count == 1 else { return .notFound }
-        guard hasAccess else { return .needsPermission }
+        guard !Task.isCancelled else { return .unconfirmed }
+        // Activation can bring the existing app forward even when macOS denies
+        // access to its windows. Never infer a successful jump from that alone.
+        guard hasAccess else {
+            activate(app)
+            return .needsPermission
+        }
 
         let pid = app.processIdentifier
         let lookup = Task.detached(priority: .userInitiated) { () -> WindowTarget? in
@@ -52,9 +67,9 @@ enum DesktopFocus {
         } onCancel: {
             lookup.cancel()
         }
-        guard !Task.isCancelled, !app.isTerminated, let target else { return .notFound }
+        guard !Task.isCancelled, !app.isTerminated else { return .unconfirmed }
         activate(app)
-        guard target.matches(locator) || target.link?.matches(locator) == true else { return .notFound }
+        guard let target, target.matches(locator) || target.link?.matches(locator) == true else { return .notFound }
         target.raise()
         var selected = false
         for _ in 0..<20 {
